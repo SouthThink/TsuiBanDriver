@@ -38,6 +38,7 @@ import { ref } from "vue";
 import { translate } from "@/utils/translate";
 import { username, setUsername } from "@/utils/user";
 import { pullUserSettings } from "@/utils/userSettings";
+import { loadUserRole } from "@/utils/userRole";
 
 const dialogVisible = ref(false);
 const nameInput = ref("");
@@ -55,6 +56,7 @@ const confirm = async () => {
   try {
     setUsername(name);
     await pullUserSettings();
+    await loadUserRole(true);
     dialogVisible.value = false;
     window.location.reload();
   } finally {

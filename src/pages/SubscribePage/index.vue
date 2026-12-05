@@ -62,6 +62,13 @@
       @close="closeDownloadMsgBox"
       :download-visible="downloadVisible"
     />
+
+    <!-- 下载文章：通过文件夹选择弹窗选择保存位置 -->
+    <FolderPicker
+      v-model="folderPickerVisible"
+      :title="translate('添加下载任务')"
+      @confirm="handleFolderPicked"
+    />
   </div>
 </template>
 
@@ -70,37 +77,40 @@ import { ref, computed, onMounted, onUnmounted } from "vue";
 import { Plus, Refresh, RefreshRight, Download } from "@element-plus/icons-vue";
 import SubscribeTable from "@/components/SubscribeTable/index.vue";
 import {
-  getRssItems,
-  removeItem,
-  refreshItem,
-  moveItem,
+  getRssFeeds,
+  deleteFeeds,
+  refreshFeeds,
+  renameFeed,
   markAsRead,
   addFeed,
+  addTorrents,
 } from "@/api/yzrServer";
-import { createDownload } from "@/utils/utils.js";
 import DownloadMsgBox from "@/components/DownloadMsgBox/index.vue";
+import FolderPicker from "@/components/FolderPicker/index.vue";
 import { translate } from "@/utils/translate";
 
-const rssData = ref({});
+const rssData = ref([]);
 const timer = ref(null);
 const loading = ref(false);
 const downloadVisible = ref(false);
+// 前端只读取后端已缓存的订阅数据，刷新节奏与后端抓取间隔互不影响
+const REFRESH_INTERVAL_MS = 60 * 1000;
 
-const feedCount = computed(() => Object.keys(rssData.value || {}).length);
+const feedCount = computed(() => (rssData.value || []).length);
 
 const unreadCount = computed(() =>
-  Object.values(rssData.value || {}).reduce((total, feed) => {
+  (rssData.value || []).reduce((total, feed) => {
     const articles = Array.isArray(feed?.articles) ? feed.articles : [];
-    return total + articles.filter((article) => !article.isRead).length;
+    return total + articles.filter((article) => !article.read).length;
   }, 0)
 );
 
 // silent: 后台轮询时静默刷新，不显示"加载中"遮罩，避免界面闪烁
 const getRssList = (silent = false) => {
   if (!silent) loading.value = true;
-  getRssItems({ withData: true })
+  getRssFeeds({ withData: true })
     .then((res) => {
-      rssData.value = res.data;
+      rssData.value = Array.isArray(res.data) ? res.data : [];
     })
     .catch(() => {
       // 错误已由 request 统一提示
@@ -112,9 +122,41 @@ const getRssList = (silent = false) => {
     });
 };
 
-const download = (url, row) => {
-  makeRead(url, row);
-  createDownload(url.torrentURL, url.title);
+const folderPickerVisible = ref(false);
+const pendingDownload = ref(null);
+
+const download = (article, row) => {
+  if (!article?.downloadUrl) return;
+  pendingDownload.value = {
+    url: article.downloadUrl,
+    name: article.title || "",
+    article,
+    row,
+  };
+  folderPickerVisible.value = true;
+};
+
+const handleFolderPicked = (path) => {
+  const pending = pendingDownload.value;
+  if (!pending || !path) return;
+  ElNotification({
+    title: translate("正在添加"),
+    message: pending.name || path,
+    type: "info",
+  });
+  addTorrents({ urls: pending.url, savePath: path })
+    .then((res) => {
+      if (res.code === 200) {
+        // 下载成功才视为已读
+        makeRead(pending.article, pending.row);
+        ElNotification({
+          title: translate("提示"),
+          message: translate("添加成功"),
+          type: "success",
+        });
+      }
+    })
+    .catch(() => {});
 };
 
 const deleteRss = (row) => {
@@ -129,7 +171,7 @@ const deleteRss = (row) => {
         message: row.title,
         type: "info",
       });
-      removeItem({ path: row.title })
+      deleteFeeds({ ids: [row.id] })
         .then((res) => {
           if (res.code === 200) {
             ElNotification({
@@ -147,7 +189,7 @@ const deleteRss = (row) => {
 
 const refresh = (row) => {
   row.isLoading = true;
-  refreshItem({ itemPath: row.title })
+  refreshFeeds({ ids: [row.id] })
     .then((res) => {
       if (res.code === 200) {
         ElNotification({
@@ -163,24 +205,25 @@ const refresh = (row) => {
     });
 };
 
+// 仅拉取后端缓存的订阅列表与已读状态，不触发后端抓取或规则匹配
 const startRefreshRssList = () => {
-  timer.value = setInterval(() => getRssList(true), 3000);
+  clearInterval(timer.value);
+  timer.value = setInterval(() => getRssList(true), REFRESH_INTERVAL_MS);
 };
 
 const updateAll = () => {
-  Object.keys(rssData.value).forEach((key) => {
-    refreshItem({ itemPath: key }).catch(() => {});
-  });
+  const ids = (rssData.value || []).map((feed) => feed.id);
+  if (ids.length > 0) refreshFeeds({ ids }).catch(() => {});
   getRssList();
 };
 
-const reName = (oldName, newName) => {
+const reName = (row, newName) => {
   ElNotification({
     title: translate("正在重命名"),
-    message: oldName,
+    message: row.title,
     type: "info",
   });
-  moveItem({ itemPath: oldName, destPath: newName })
+  renameFeed({ id: row.id, name: newName })
     .then((res) => {
       if (res.code === 200) {
         ElNotification({
@@ -207,7 +250,7 @@ const createRss = () => {
         message: value,
         type: "info",
       });
-      addFeed({ url: value, path: "" })
+      addFeed({ url: value })
         .then((res) => {
           if (res.code === 200) {
             ElNotification({
@@ -223,10 +266,12 @@ const createRss = () => {
     .catch(() => {});
 };
 
-const makeRead = (type, row) => {
-  // type: '' 表示全部已读，对象表示单个文章
-  const articleId = !type ? undefined : typeof type === "object" ? type.title : type;
-  markAsRead({ itemPath: row.title, articleId }).catch(() => {});
+const makeRead = (article, row) => {
+  // article 为空表示整个订阅全部已读，否则只标记该文章
+  markAsRead({
+    feedId: row.id,
+    articleIds: article ? [article.id] : [],
+  }).catch(() => {});
 };
 
 const openDownloadMsgBox = () => {
@@ -240,7 +285,7 @@ const closeDownloadMsgBox = () => {
 onMounted(() => {
   getRssList();
   downloadVisible.value = false;
-  timer.value = setInterval(() => getRssList(true), 3000);
+  startRefreshRssList();
 });
 
 onUnmounted(() => {

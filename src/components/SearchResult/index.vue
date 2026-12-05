@@ -22,7 +22,7 @@
         <span class="section-count">{{ rssItems.length }}</span>
         <div class="section-actions">
           <el-button
-            v-if="qBittorrentEnabled"
+            v-if="canUseDownloader"
             type="primary"
             plain
             size="small"
@@ -43,7 +43,7 @@
           </span>
           <span class="rss-title" :title="item.title">{{ item.title }}</span>
           <el-tooltip
-            v-if="qBittorrentEnabled"
+            v-if="canUseDownloader"
             :content="translate('直接下载')"
             effect="dark"
             placement="top"
@@ -69,6 +69,13 @@
         class="pagination"
       />
     </section>
+
+    <!-- 直接下载：通过文件夹选择弹窗选择保存位置 -->
+    <FolderPicker
+      v-model="folderPickerVisible"
+      :title="translate('添加下载任务')"
+      @confirm="handleFolderPicked"
+    />
   </div>
 </template>
 
@@ -76,11 +83,11 @@
 import { computed, ref, watch } from 'vue'
 import { Download } from '@element-plus/icons-vue'
 import BangumiCardRow from '@/components/BangumiCardRow/index.vue'
-import { createDownload } from '@/utils/utils.js'
+import FolderPicker from '@/components/FolderPicker/index.vue'
 import { translate } from '@/utils/translate'
-import { addFeed } from '@/api/yzrServer.js'
+import { addFeed, addTorrents } from '@/api/yzrServer.js'
 import { ElNotification } from 'element-plus'
-import { qBittorrentEnabled } from '@/utils/backendStatus'
+import { canUseDownloader } from '@/utils/userRole'
 
 const props = defineProps({
   data: { type: Object, default: () => ({ bangumiItem: [], rssItems: [], rssLink: '' }) },
@@ -108,15 +115,46 @@ watch(
   }
 )
 
+const folderPickerVisible = ref(false)
+const pendingDownload = ref(null)
+
 const handleCreateDownload = (row) => {
-  createDownload(row.enclosure['@url'], row.description)
+  const enclosure = row.enclosure || {}
+  const url = enclosure['@url'] || enclosure.url || ''
+  if (!url) return
+  pendingDownload.value = {
+    url,
+    name: row.description || row.title || '',
+  }
+  folderPickerVisible.value = true
+}
+
+const handleFolderPicked = (path) => {
+  const pending = pendingDownload.value
+  if (!pending || !path) return
+  ElNotification({
+    title: translate('正在添加'),
+    message: pending.name || path,
+    type: 'info',
+  })
+  addTorrents({ urls: pending.url, savePath: path })
+    .then((res) => {
+      if (res.code === 200) {
+        ElNotification({
+          title: translate('提示'),
+          message: translate('添加成功'),
+          type: 'success',
+        })
+      }
+    })
+    .catch(() => {})
 }
 
 const addSearchRss = () => {
   const rssLink = props.data.rssLink || ''
   if (!rssLink) return
   ElNotification({ title: translate("正在订阅"), message: rssLink, type: "info" })
-  addFeed({ url: rssLink, path: "" })
+  addFeed({ url: rssLink })
     .then((res) => {
       if (res.code === 200) {
         ElNotification({ title: translate("提示"), message: translate("添加成功"), type: "success" })

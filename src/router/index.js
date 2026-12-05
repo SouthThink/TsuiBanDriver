@@ -9,10 +9,13 @@ import AIChatPage from '@/pages/AIChatPage/index.vue'
 import SettingPage from '@/pages/SettingPage/index.vue'
 import AnimeDetailPage from '@/pages/AnimeDetailPage/index.vue'
 import { getAuthStatus } from '@/api/yzrServer'
-import { loadBackendStatus, qBittorrentEnabled } from '@/utils/backendStatus'
+import { loadDownloaderStatus, downloaderEnabled } from '@/utils/downloaderStatus'
+import { loadUserRole, isAdmin } from '@/utils/userRole'
 
-// 仅在已绑定 qBittorrent 时才能访问的页面
-const QBIT_ONLY_ROUTES = ['subscribe', 'download']
+// 仅管理员可访问的页面：搜索、下载、订阅、AI
+const ADMIN_ROUTES = ['search', 'subscribe', 'download', 'ai']
+// 需要下载器能力的页面
+const DOWNLOADER_ROUTES = ['subscribe', 'download']
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -92,9 +95,15 @@ router.beforeEach(async (to) => {
     return true
   }
 
-  // 未绑定 qBittorrent 时禁止进入订阅、下载页
-  await loadBackendStatus()
-  if (QBIT_ONLY_ROUTES.includes(to.name) && !qBittorrentEnabled.value) {
+  // 普通用户禁止直接访问搜索、下载、订阅、AI 页面
+  await loadUserRole()
+  if (!isAdmin.value) {
+    return ADMIN_ROUTES.includes(to.name) ? { name: 'home' } : true
+  }
+
+  // 下载器不可用时禁止进入订阅、下载页
+  await loadDownloaderStatus()
+  if (DOWNLOADER_ROUTES.includes(to.name) && !downloaderEnabled.value) {
     return { name: 'home' }
   }
   return true

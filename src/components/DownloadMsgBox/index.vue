@@ -125,7 +125,7 @@
                   </el-form-item>
                   <el-form-item :label="translate('集数过滤')">
                     <el-input
-                      v-model="ruleData.episodeFilter"
+                      v-model="ruleData.episodes"
                       clearable
                       :placeholder="translate('集数过滤')"
                     />
@@ -135,8 +135,8 @@
                   <el-form-item :label="translate('使用正则表达式')">
                     <el-switch v-model="ruleData.useRegex" />
                   </el-form-item>
-                  <el-form-item :label="translate('使用智能剧集过滤器')">
-                    <el-switch v-model="ruleData.smartFilter" />
+                  <el-form-item :label="translate('暂停添加')">
+                    <el-switch v-model="ruleData.addPaused" />
                   </el-form-item>
                 </div>
               </el-form>
@@ -149,10 +149,16 @@
               <el-form :model="ruleData" label-position="top" class="rule-form">
                 <el-form-item :label="translate('保存路径')">
                   <el-input
-                    v-model="ruleData.torrentParams.save_path"
+                    v-model="ruleData.savePath"
                     clearable
                     :placeholder="translate('保存路径')"
-                  />
+                  >
+                    <template #append>
+                      <el-button @click="openSavePathPicker">
+                        {{ translate("浏览") }}
+                      </el-button>
+                    </template>
+                  </el-input>
                 </el-form-item>
               </el-form>
             </section>
@@ -173,14 +179,14 @@
               />
               <el-checkbox-group
                 v-else
-                v-model="ruleData.affectedFeeds"
+                v-model="ruleData.feedIds"
                 class="source-list"
                 @change="handleFeedsChange"
               >
                 <el-checkbox
                   v-for="item in SubscribeList"
-                  :key="item.url"
-                  :value="item.url"
+                  :key="item.id"
+                  :value="item.id"
                   class="source-item"
                 >
                   <span class="source-text">
@@ -211,7 +217,7 @@
             </section>
 
             <section
-              v-if="selectRssList.length > 0"
+              v-if="SubscribeList.length > 0"
               class="rule-section"
             >
               <div class="section-head">
@@ -225,12 +231,12 @@
                   :description="translate('没有匹配的种子')"
                 />
                 <div
-                  v-for="(name, index) in matchingArticlesList"
-                  :key="index"
+                  v-for="article in matchingArticlesList"
+                  :key="article.id"
                   class="matching-item"
                 >
                   <el-icon><Document /></el-icon>
-                  <span :title="name">{{ name }}</span>
+                  <span :title="article.title">{{ article.title }}</span>
                 </div>
               </div>
             </section>
@@ -256,6 +262,14 @@
       </main>
     </div>
   </el-dialog>
+
+  <!-- 保存路径：通过文件夹选择弹窗浏览部署机目录 -->
+  <FolderPicker
+    v-model="folderPickerVisible"
+    :title="translate('选择保存文件夹')"
+    :initial-path="ruleData.savePath"
+    @confirm="handleSavePathPicked"
+  />
 </template>
 
 <script setup>
@@ -264,13 +278,15 @@ import { useMediaQuery } from "@vueuse/core";
 import { Plus, Delete } from "@element-plus/icons-vue";
 import {
   getRssRules,
-  setRule,
-  getRssItems,
+  saveRule,
+  getRssFeeds,
   matchingArticles,
   removeRule,
+  getDownloaderConfig,
 } from "@/api/yzrServer";
 import { translate } from "@/utils/translate";
 import { ElMessageBox } from "element-plus";
+import FolderPicker from "@/components/FolderPicker/index.vue";
 
 const isMobile = useMediaQuery("(max-width: 768px)");
 
@@ -282,6 +298,8 @@ const selectRuleName = ref("");
 const rulesExpanded = ref(false);
 const matchingArticlesList = ref([]);
 const matchingArticlesListLoading = ref(false);
+// 下载器默认保存位置，新建规则时用于拼出「下载位置/规则名称」
+const downloaderSavePath = ref("");
 
 const props = defineProps({
   downloadVisible: {
@@ -298,40 +316,32 @@ const createEmptyRule = () => ({
   mustContain: "", // 必须包含
   mustNotContain: "", // 不能包含
   useRegex: false, // 使用正则
-  episodeFilter: "", // 集数过滤
-  smartFilter: false, // 智能过滤
-  previouslyMatchedEpisodes: [], // 之前匹配的集数
-  affectedFeeds: [], // 影响的订阅源
-  ignoreDays: 0, // 忽略天数
-  lastMatch: "", // 最后匹配
-  addPaused: false, // 暂停模式下添加匹配的种子
-  assignedCategory: "", // 指定类别
+  episodes: "", // 集数过滤
+  feedIds: [], // 生效的订阅源
   savePath: "", // 保存路径
-  torrentParams: {
-    save_path: "", // 保存路径
-    use_auto_tmm: false, // 是否使用自动命名规则
-  },
+  addPaused: false, // 暂停模式下添加匹配的种子
 });
 
 const normalizeRule = (def = {}) => ({
   ...createEmptyRule(),
   ...def,
-  previouslyMatchedEpisodes: def.previouslyMatchedEpisodes || [],
-  affectedFeeds: Array.isArray(def.affectedFeeds) ? def.affectedFeeds : [],
-  torrentParams: {
-    save_path: "",
-    use_auto_tmm: false,
-    ...(def.torrentParams || {}),
-  },
+  feedIds: Array.isArray(def.feedIds) ? def.feedIds : [],
 });
 
 const ruleData = ref(createEmptyRule());
 
+// 保存路径文件夹选择弹窗
+const folderPickerVisible = ref(false);
+const openSavePathPicker = () => {
+  folderPickerVisible.value = true;
+};
+const handleSavePathPicked = (path) => {
+  ruleData.value.savePath = path;
+};
+
 const selectRssList = computed(() => {
-  const feeds = Array.isArray(ruleData.value.affectedFeeds)
-    ? ruleData.value.affectedFeeds
-    : [];
-  return SubscribeList.value.filter((item) => feeds.includes(item.url));
+  const ids = Array.isArray(ruleData.value.feedIds) ? ruleData.value.feedIds : [];
+  return SubscribeList.value.filter((item) => ids.includes(item.id));
 });
 
 const close = () => {
@@ -347,7 +357,7 @@ watch(
     }
     resetAll();
     downloadVisibled.value = true;
-    await Promise.all([getRules(), getSubscribeList()]);
+    await Promise.all([getRules(), getSubscribeList(), getDownloaderSavePath()]);
     // 打开时默认选中第一条规则，避免右侧空白
     if (!selectRuleName.value && ruleNameList.value.length > 0) {
       selectRule(ruleNameList.value[0]);
@@ -365,30 +375,56 @@ const resetAll = () => {
   matchingArticlesList.value = [];
   matchingArticlesListLoading.value = false;
   SubscribeList.value = [];
+  downloaderSavePath.value = "";
 };
 
 const getSubscribeList = () =>
-  getRssItems({})
+  getRssFeeds({ withData: false })
     .then((res) => {
-      if (res.code === 200 && res.data && typeof res.data === "object") {
-        SubscribeList.value = Object.keys(res.data).map((key) => ({
-          ...res.data[key],
-          title: key,
+      if (res.code === 200 && Array.isArray(res.data)) {
+        SubscribeList.value = res.data.map((feed) => ({
+          ...feed,
+          title: feed.name || feed.url || feed.id,
         }));
       }
     })
     .catch(() => {});
+
+// 下载器默认保存位置：新建规则时作为默认目录的父级
+const getDownloaderSavePath = () =>
+  getDownloaderConfig()
+    .then((res) => {
+      if (res.code === 200 && res.data) {
+        downloaderSavePath.value = String(res.data.save_path || "");
+      }
+    })
+    .catch(() => {});
+
+// 规则名称转换成合法的文件夹名
+const sanitizeFolderName = (name) =>
+  String(name || "")
+    .replace(/[<>:"/\\|?*]/g, "_")
+    .replace(/[. ]+$/, "")
+    .trim() || "未命名规则";
+
+// 拼接路径时沿用原始路径的分隔符
+const joinPath = (base, folder) => {
+  const trimmed = String(base || "").replace(/[\\/]+$/, "");
+  if (!trimmed) return folder;
+  const separator = trimmed.includes("\\") ? "\\" : "/";
+  return `${trimmed}${separator}${folder}`;
+};
 
 const selectRule = (name) => {
   matchingArticlesList.value = [];
   selectRuleName.value = name;
   ruleData.value = normalizeRule(ruleInfo.value[name]);
   if (isMobile.value) rulesExpanded.value = false;
-  if (ruleData.value.affectedFeeds.length > 0) getMatchingArticles();
+  getMatchingArticles();
 };
 
 const handleFeedsChange = () => {
-  if (ruleData.value.affectedFeeds.length > 0) getMatchingArticles();
+  if (ruleData.value.feedIds.length > 0) getMatchingArticles();
   else matchingArticlesList.value = [];
 };
 
@@ -400,12 +436,21 @@ const createRule = () => {
     inputErrorMessage: translate("规则名称不能为空"),
   })
     .then(({ value }) => {
+      const ruleName = String(value || "").trim();
+      const rule = createEmptyRule();
+      // 默认保存位置：下载位置/规则名称
+      if (downloaderSavePath.value) {
+        rule.savePath = joinPath(
+          downloaderSavePath.value,
+          sanitizeFolderName(ruleName)
+        );
+      }
       ElNotification({
         title: translate("正在新建"),
         message: translate("请稍等"),
         type: "info",
       });
-      setRule({ ruleName: value, ruleDef: createEmptyRule() })
+      saveRule({ name: ruleName, rule })
         .then((res) => {
           if (res.code === 200) {
             ElNotification({
@@ -414,7 +459,7 @@ const createRule = () => {
               type: "success",
             });
             getRules().then(() => {
-              if (ruleNameList.value.includes(value)) selectRule(value);
+              if (ruleNameList.value.includes(ruleName)) selectRule(ruleName);
             });
           }
         })
@@ -426,9 +471,13 @@ const createRule = () => {
 const getRules = () =>
   getRssRules()
     .then((res) => {
-      if (res && res.data && typeof res.data === "object") {
-        ruleNameList.value = Object.keys(res.data);
-        ruleInfo.value = res.data;
+      if (res && Array.isArray(res.data)) {
+        ruleNameList.value = res.data.map((rule) => rule.name);
+        ruleInfo.value = res.data.reduce((map, rule) => {
+          const { name, ...rest } = rule;
+          map[name] = rest;
+          return map;
+        }, {});
       } else {
         ruleNameList.value = [];
         ruleInfo.value = {};
@@ -440,23 +489,14 @@ const getRules = () =>
     });
 
 const getMatchingArticles = () => {
-  if (!selectRuleName.value || selectRssList.value.length === 0) {
+  if (!selectRuleName.value) {
     matchingArticlesList.value = [];
     return;
   }
   matchingArticlesListLoading.value = true;
-  matchingArticles({
-    ruleName: selectRuleName.value,
-  })
+  matchingArticles({ rule: ruleData.value })
     .then((res) => {
-      const data = res.data || {};
-      const list = [];
-      selectRssList.value.forEach((item) => {
-        if (Array.isArray(data[item.title])) {
-          list.push(...data[item.title]);
-        }
-      });
-      matchingArticlesList.value = list;
+      matchingArticlesList.value = Array.isArray(res.data) ? res.data : [];
     })
     .catch(() => {
       // 错误已由 request 统一提示
@@ -478,7 +518,7 @@ const removeRuleBtn = () => {
         message: translate("请稍等"),
         type: "info",
       });
-      removeRule({ ruleName: selectRuleName.value })
+      removeRule({ name: selectRuleName.value })
         .then((res) => {
           if (res.code === 200) {
             ElNotification({
@@ -508,9 +548,9 @@ const saveRuleBtn = () => {
     message: translate("请稍等"),
     type: "info",
   });
-  setRule({
-    ruleName: selectRuleName.value,
-    ruleDef: ruleData.value,
+  saveRule({
+    name: selectRuleName.value,
+    rule: ruleData.value,
   })
     .then((res) => {
       if (res.code === 200) {

@@ -1,45 +1,74 @@
 <template>
   <div>
-    <!-- qBittorrent 设置：绑定状态由连接是否成功决定（未绑定即视为关），不提供手动开关 -->
+    <!-- 下载器设置：默认使用内置下载器，也可切换到外部 qBittorrent -->
     <div class="setting-item">
-      <el-text>qBittorrent</el-text>
+      <el-text>{{ translate("下载器") }}</el-text>
       <div class="qb-actions">
-        <el-text v-if="qbInfo.version" class="info-text">
-          {{translate("版本")}}: {{qbInfo.version}}
+        <el-text class="info-text">
+          {{ downloaderInfo.name }}{{ downloaderInfo.version ? ` · ${downloaderInfo.version}` : "" }}
         </el-text>
-        <el-button type="primary" @click="openQBDialog">
-          {{qbInfo.version ? translate("编辑") : translate("设置")}}
+        <el-button type="primary" @click="openDownloaderDialog">
+          {{ translate("设置") }}
         </el-button>
       </div>
     </div>
 
-    <!-- qBittorrent 编辑弹窗 -->
     <el-dialog
-      v-model="qbDialogVisible"
-      :title="'qBittorrent ' + translate('设置')"
-      width="500px"
+      v-model="downloaderDialogVisible"
+      :title="translate('下载器设置')"
+      width="560px"
       destroy-on-close
     >
-      <div style="display: flex; flex-direction: column; gap: 15px;">
-        <el-form label-width="80px">
+      <el-form label-width="110px">
+        <el-form-item :label="translate('下载器类型')">
+          <el-radio-group v-model="tempProvider">
+            <el-radio value="builtin">{{ translate("内置下载器") }}</el-radio>
+            <el-radio value="qbittorrent">{{ translate("外部 qBittorrent") }}</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <template v-if="tempProvider === 'builtin'">
+          <el-form-item :label="translate('保存路径')">
+            <el-input v-model="tempSavePath" :placeholder="translate('留空使用默认路径')">
+              <template #append>
+                <el-button @click="savePathPickerVisible = true">
+                  {{ translate("浏览") }}
+                </el-button>
+              </template>
+            </el-input>
+          </el-form-item>
+          <el-form-item :label="translate('监听端口')">
+            <el-input v-model="tempListenPort" type="number" />
+          </el-form-item>
+          <el-form-item :label="translate('下载限速')">
+            <el-input v-model="tempDownloadLimit" type="number">
+              <template #append>KB/s</template>
+            </el-input>
+          </el-form-item>
+          <el-form-item :label="translate('上传限速')">
+            <el-input v-model="tempUploadLimit" type="number">
+              <template #append>KB/s</template>
+            </el-input>
+          </el-form-item>
+          <el-form-item :label="translate('RSS刷新间隔')">
+            <el-input v-model="tempRssRefresh" type="number">
+              <template #append>{{ translate("分钟") }}</template>
+            </el-input>
+          </el-form-item>
+          <el-form-item :label="translate('做种')">
+            <el-switch v-model="tempSeedEnabled" />
+          </el-form-item>
+        </template>
+
+        <template v-else>
           <el-form-item :label="translate('设备IP')">
-            <el-input
-              v-model="tempQBHost"
-              :placeholder="translate('设备IP')"
-            />
+            <el-input v-model="tempQBHost" :placeholder="translate('设备IP')" />
           </el-form-item>
           <el-form-item :label="translate('端口')">
-            <el-input
-              v-model="tempQBPort"
-              :placeholder="translate('端口')"
-              type="number"
-            />
+            <el-input v-model="tempQBPort" :placeholder="translate('端口')" type="number" />
           </el-form-item>
           <el-form-item :label="translate('用户名')">
-            <el-input
-              v-model="tempQBUsername"
-              :placeholder="translate('用户名')"
-            />
+            <el-input v-model="tempQBUsername" :placeholder="translate('用户名')" />
           </el-form-item>
           <el-form-item :label="translate('密码')">
             <el-input
@@ -49,11 +78,18 @@
               show-password
             />
           </el-form-item>
-        </el-form>
-      </div>
+          <el-form-item>
+            <el-button :loading="testingQB" @click="testQBConnection">
+              {{ translate("测试连接") }}
+            </el-button>
+          </el-form-item>
+        </template>
+      </el-form>
       <template #footer>
-        <el-button @click="qbDialogVisible = false">{{translate("取消")}}</el-button>
-        <el-button type="primary" @click="saveQBConfig" :loading="savingQB">{{translate("保存")}}</el-button>
+        <el-button @click="downloaderDialogVisible = false">{{ translate("取消") }}</el-button>
+        <el-button type="primary" @click="saveDownloaderConfigBtn" :loading="savingDownloader">
+          {{ translate("保存") }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -99,22 +135,64 @@
         {{translate("重启")}}
       </el-button>
     </div>
+
+    <!-- 内置下载器保存路径：浏览部署机目录 -->
+    <FolderPicker
+      v-model="savePathPickerVisible"
+      :title="translate('选择保存文件夹')"
+      :initial-path="tempSavePath"
+      @confirm="handleSavePathPicked"
+    />
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue';
 import { translate } from '@/utils/translate';
-import { getUrlConfig, saveUrlConfig, getBackendVersions, testBackendConnection, restartBackend } from '@/api/yzrServer';
-import { loadBackendStatus } from '@/utils/backendStatus';
+import FolderPicker from '@/components/FolderPicker/index.vue';
+import {
+  getUrlConfig,
+  saveUrlConfig,
+  getDownloaderConfig,
+  saveDownloaderConfig,
+  testDownloaderConnection,
+  getDownloaderStatus,
+  restartBackend,
+} from '@/api/yzrServer';
+import { loadDownloaderStatus } from '@/utils/downloaderStatus';
 import { restartUnlocked } from '@/utils/backendRestart';
 import { ElMessage, ElMessageBox } from 'element-plus';
 
-const savingQB = ref(false);
-const qbDialogVisible = ref(false);
+const savingDownloader = ref(false);
+const testingQB = ref(false);
+const downloaderDialogVisible = ref(false);
+const savePathPickerVisible = ref(false);
 
+const handleSavePathPicked = (path) => {
+  tempSavePath.value = path;
+};
+
+const downloaderInfo = ref({ name: '', version: '' });
+const downloaderConfig = ref({
+  provider: 'builtin',
+  save_path: '',
+  listen_port: 6881,
+  download_limit: 0,
+  upload_limit: 0,
+  seed_enabled: true,
+  rss_refresh_minutes: 15,
+  external: { host: '', port: 8080, username: '', password: '' },
+});
+
+const tempProvider = ref('builtin');
+const tempSavePath = ref('');
+const tempListenPort = ref(6881);
+const tempDownloadLimit = ref(0);
+const tempUploadLimit = ref(0);
+const tempRssRefresh = ref(15);
+const tempSeedEnabled = ref(true);
 const tempQBHost = ref('');
-const tempQBPort = ref('');
+const tempQBPort = ref(8080);
 const tempQBUsername = ref('');
 const tempQBPassword = ref('');
 
@@ -125,145 +203,130 @@ const ddpInfo = ref({ appId: '', hasSecret: false });
 const tempAppId = ref('');
 const tempAppSecret = ref('');
 
-const qbInfo = ref({
-  version: '',
-  webApiVersion: '',
-  host: '',
-  port: '',
-  username: '',
-  password: '',
-});
-
 // 加载配置
 const loadConfig = async () => {
   try {
     const res = await getUrlConfig();
     if (res.code === 200 && res.data) {
-      qbInfo.value.host = res.data.qBittorrent_host || '';
-      qbInfo.value.port = res.data.qBittorrent_port || '';
-      qbInfo.value.username = res.data.qBittorrent_username || '';
-      qbInfo.value.password = res.data.qBittorrent_password || '';
       ddpInfo.value.appId = res.data.dandanPlay_app_id || '';
       ddpInfo.value.hasSecret = !!res.data.dandanPlay_has_secret;
-
-      tempQBHost.value = qbInfo.value.host;
-      tempQBPort.value = qbInfo.value.port;
-      tempQBUsername.value = qbInfo.value.username;
-      tempQBPassword.value = qbInfo.value.password;
-
-      // 获取版本信息
-      await loadVersions();
     }
   } catch {
     // 错误已由 request 统一提示
   }
+  await loadDownloader();
 };
 
-// 加载 qBittorrent 版本信息
-// 版本由后端实时探测：能连通才有版本，为空即视为未绑定（关）
-const loadVersions = async () => {
+// 加载下载器配置与运行状态
+const loadDownloader = async () => {
   try {
-    const res = await getBackendVersions();
+    const res = await getDownloaderConfig();
     if (res.code === 200 && res.data) {
-      qbInfo.value.version = res.data.qBittorrent || '';
-      qbInfo.value.webApiVersion = res.data.qBittorrentWebApi || '';
+      downloaderConfig.value = res.data;
     }
   } catch {
-    // 错误已由 request 统一提示；探测失败视为未连通
-    qbInfo.value.version = '';
-    qbInfo.value.webApiVersion = '';
+    // 错误已由 request 统一提示
+  }
+  try {
+    const res = await getDownloaderStatus();
+    if (res.code === 200 && res.data) {
+      downloaderInfo.value = {
+        name: res.data.name || '',
+        version: res.data.version || '',
+      };
+    }
+  } catch {
+    downloaderInfo.value = { name: '', version: '' };
   }
 };
 
-// 打开 qBittorrent 弹窗
-const openQBDialog = () => {
-  tempQBHost.value = qbInfo.value.host;
-  tempQBPort.value = qbInfo.value.port;
-  tempQBUsername.value = qbInfo.value.username;
-  tempQBPassword.value = qbInfo.value.password;
-  qbDialogVisible.value = true;
+// 打开下载器设置弹窗，把当前配置复制到临时表单
+const openDownloaderDialog = () => {
+  const config = downloaderConfig.value;
+  tempProvider.value = config.provider || 'builtin';
+  tempSavePath.value = config.save_path || '';
+  tempListenPort.value = config.listen_port;
+  tempDownloadLimit.value = config.download_limit;
+  tempUploadLimit.value = config.upload_limit;
+  tempRssRefresh.value = config.rss_refresh_minutes;
+  tempSeedEnabled.value = !!config.seed_enabled;
+  const external = config.external || {};
+  tempQBHost.value = external.host || '';
+  tempQBPort.value = external.port || 8080;
+  tempQBUsername.value = external.username || '';
+  tempQBPassword.value = external.password || '';
+  downloaderDialogVisible.value = true;
 };
 
-// 保存 qBittorrent 配置（绑定状态只在此时确定）
-// - 内容全空：视为解绑，保存空配置并关闭绑定
-// - 有内容：先测试连接，连不上则不保存
-// - 连接成功：保存配置，并自动把 qBittorrent 置为开启
-const saveQBConfig = async () => {
+// 测试外部 qBittorrent 连接
+const testQBConnection = async () => {
   const host = tempQBHost.value.trim();
   const port = String(tempQBPort.value || '').trim();
-  const username = tempQBUsername.value.trim();
-  const password = tempQBPassword.value;
-
-  if (!host && !port && !username && !password) {
-    // 内容全空：直接当作关闭
-    savingQB.value = true;
-    try {
-      const res = await saveUrlConfig({
-        qBittorrent_host: '',
-        qBittorrent_port: '',
-        qBittorrent_username: '',
-        qBittorrent_password: '',
-        qBittorrent_enabled: false,
-      });
-      if (res.code === 200) {
-        qbInfo.value.host = '';
-        qbInfo.value.port = '';
-        qbInfo.value.username = '';
-        qbInfo.value.password = '';
-        qbDialogVisible.value = false;
-        ElMessage.success(translate('保存成功'));
-        await loadBackendStatus(true);
-        await loadVersions();
-      }
-    } catch {
-      // 错误已由 request 统一提示
-    } finally {
-      savingQB.value = false;
-    }
-    return;
-  }
-
   if (!host || !port) {
     ElMessage.error(translate('请输入完整的连接信息'));
     return;
   }
-
-  savingQB.value = true;
+  testingQB.value = true;
   try {
-    // 先测试连接和账号密码（失败会由 request 统一提示并 reject，不保存）
-    await testBackendConnection({
-      type: 'qBittorrent',
+    await testDownloaderConnection({
       host,
       port,
-      username,
-      password
+      username: tempQBUsername.value.trim(),
+      password: tempQBPassword.value,
     });
+    ElMessage.success(translate('连接成功'));
+  } catch {
+    // 错误已由 request 统一提示
+  } finally {
+    testingQB.value = false;
+  }
+};
 
-    // 连接成功才保存配置，并自动绑定 qBittorrent
-    const res = await saveUrlConfig({
-      qBittorrent_host: host,
-      qBittorrent_port: port,
-      qBittorrent_username: username,
-      qBittorrent_password: password,
-      qBittorrent_enabled: true,
-    });
+// 保存下载器配置：外部模式先验证连接，内置模式直接保存
+const saveDownloaderConfigBtn = async () => {
+  savingDownloader.value = true;
+  try {
+    const payload = { provider: tempProvider.value };
+    if (tempProvider.value === 'qbittorrent') {
+      const host = tempQBHost.value.trim();
+      const port = String(tempQBPort.value || '').trim();
+      if (!host || !port) {
+        ElMessage.error(translate('请输入完整的连接信息'));
+        return;
+      }
+      await testDownloaderConnection({
+        host,
+        port,
+        username: tempQBUsername.value.trim(),
+        password: tempQBPassword.value,
+      });
+      payload.external = {
+        host,
+        port: Number(port),
+        username: tempQBUsername.value.trim(),
+        password: tempQBPassword.value,
+      };
+    } else {
+      payload.save_path = tempSavePath.value.trim();
+      payload.listen_port = Number(tempListenPort.value) || 6881;
+      payload.download_limit = Number(tempDownloadLimit.value) || 0;
+      payload.upload_limit = Number(tempUploadLimit.value) || 0;
+      payload.rss_refresh_minutes = Number(tempRssRefresh.value) || 15;
+      payload.seed_enabled = tempSeedEnabled.value;
+    }
 
+    const res = await saveDownloaderConfig(payload);
     if (res.code === 200) {
-      qbInfo.value.host = host;
-      qbInfo.value.port = port;
-      qbInfo.value.username = username;
-      qbInfo.value.password = password;
-      qbDialogVisible.value = false;
+      downloaderConfig.value = res.data || downloaderConfig.value;
+      downloaderDialogVisible.value = false;
       ElMessage.success(translate('保存成功'));
-
-      await loadBackendStatus(true);
-      // 重新加载版本信息
-      await loadVersions();
+      await loadDownloader();
+      await loadDownloaderStatus(true);
     }
   } catch {
     // 错误已由 request 统一提示
   } finally {
-    savingQB.value = false;
+    savingDownloader.value = false;
   }
 };
 

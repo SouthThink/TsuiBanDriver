@@ -26,65 +26,57 @@ export function getSubgroupInfo(data) {
   });
 }
 
-export function getRssItems(params) {
+// ---------- 下载器状态与配置 ----------
+export function getDownloaderStatus() {
   return request(BASE_URL,{
-    url: "/rssItems",
+    url: "/downloader/status",
     method: "get",
-    params,
   });
 }
 
-export function getDownloadList(params) {
+export function getDownloaderConfig() {
   return request(BASE_URL,{
-    url: "/downloadList",
+    url: "/downloader/config",
     method: "get",
-    params,
   });
 }
 
-export function removeItem(data) {
+export function saveDownloaderConfig(data) {
   return request(BASE_URL,{
-    url: "/removeItem",
+    url: "/downloader/config",
     method: "post",
     data,
   });
 }
 
-export function refreshItem(data) {
+export function testDownloaderConnection(data) {
   return request(BASE_URL,{
-    url: "/refreshItem",
+    url: "/downloader/test",
     method: "post",
     data,
   });
 }
 
-export function moveItem(data) {
+// ---------- 种子 ----------
+export function getTorrentList() {
   return request(BASE_URL,{
-    url: "/moveItem",
-    method: "post",
-    data,
-  });
-}
-
-export function markAsRead(data) {
-  return request(BASE_URL,{
-    url: "/markAsRead",
-    method: "post",
-    data,
-  });
-}
-
-export function addFeed(data) {
-  return request(BASE_URL,{
-    url: "/addFeed",
-    method: "post",
-    data,
+    url: "/torrents",
+    method: "get",
   });
 }
 
 export function addTorrents(data) {
   return request(BASE_URL,{
-    url: "/addTorrents",
+    url: "/torrents",
+    method: "post",
+    data,
+  });
+}
+
+// 种子动作：pause/resume/forceStart/recheck/reannounce
+export function torrentsAction(data) {
+  return request(BASE_URL,{
+    url: "/torrents/action",
     method: "post",
     data,
   });
@@ -92,48 +84,7 @@ export function addTorrents(data) {
 
 export function deleteTorrents(data) {
   return request(BASE_URL,{
-    url: "/deleteTorrents",
-    method: "post",
-    data,
-  });
-}
-
-// 种子动作：暂停/启动/强制启动/强制校验/重新汇报
-export function torrentsAction(data) {
-  return request(BASE_URL,{
-    url: "/torrentsAction",
-    method: "post",
-    data,
-  });
-}
-
-export function getRssRules(params) {
-  return request(BASE_URL,{
-    url: "/rssRules",
-    method: "get",
-    params,
-  });
-}
-
-export function setRule(data) {
-  return request(BASE_URL,{
-    url: "/setRule",
-    method: "post",
-    data:data,
-  });
-}
-
-export function matchingArticles(params) {
-  return request(BASE_URL,{
-    url: "/matchingArticles",
-    method: "get",
-    params,
-  });
-}
-
-export function removeRule(data) {
-  return request(BASE_URL,{
-    url: "/removeRule",
+    url: "/torrents/remove",
     method: "post",
     data,
   });
@@ -141,7 +92,88 @@ export function removeRule(data) {
 
 export function setLocation(data) {
   return request(BASE_URL,{
-    url: "/setLocation",
+    url: "/torrents/location",
+    method: "post",
+    data,
+  });
+}
+
+// ---------- RSS 订阅 ----------
+export function getRssFeeds(params) {
+  return request(BASE_URL,{
+    url: "/rss/feeds",
+    method: "get",
+    params,
+  });
+}
+
+export function addFeed(data) {
+  return request(BASE_URL,{
+    url: "/rss/feeds",
+    method: "post",
+    data,
+  });
+}
+
+export function renameFeed(data) {
+  return request(BASE_URL,{
+    url: "/rss/feeds/rename",
+    method: "post",
+    data,
+  });
+}
+
+export function deleteFeeds(data) {
+  return request(BASE_URL,{
+    url: "/rss/feeds/remove",
+    method: "post",
+    data,
+  });
+}
+
+export function refreshFeeds(data) {
+  return request(BASE_URL,{
+    url: "/rss/feeds/refresh",
+    method: "post",
+    data,
+  });
+}
+
+export function markAsRead(data) {
+  return request(BASE_URL,{
+    url: "/rss/articles/read",
+    method: "post",
+    data,
+  });
+}
+
+// ---------- RSS 自动下载规则 ----------
+export function getRssRules() {
+  return request(BASE_URL,{
+    url: "/rss/rules",
+    method: "get",
+  });
+}
+
+export function saveRule(data) {
+  return request(BASE_URL,{
+    url: "/rss/rules",
+    method: "post",
+    data,
+  });
+}
+
+export function removeRule(data) {
+  return request(BASE_URL,{
+    url: "/rss/rules/remove",
+    method: "post",
+    data,
+  });
+}
+
+export function matchingArticles(data) {
+  return request(BASE_URL,{
+    url: "/rss/rules/matches",
     method: "post",
     data,
   });
@@ -282,6 +314,22 @@ export function testProxy(data) {
   });
 }
 
+// 全局代理设置：开关、地址与各功能路由
+export function getProxyConfig() {
+  return request(BASE_URL, {
+    url: "/getProxyConfig",
+    method: "get",
+  });
+}
+
+export function saveProxyConfig(data) {
+  return request(BASE_URL, {
+    url: "/saveProxyConfig",
+    method: "post",
+    data,
+  });
+}
+
 export function getUrlConfig() {
   return request(BASE_URL,{
     method: "get",
@@ -344,13 +392,6 @@ export function saveUserSettings(data) {
   });
 }
 
-export function getBackendStatus() {
-  return request(BASE_URL,{
-    url: "/getBackendStatus",
-    method: "get",
-  });
-}
-
 export function getScanConfig() {
   return request(BASE_URL,{
     url: "/getScanConfig",
@@ -372,21 +413,6 @@ export function scanLibrary(mode = "full") {
     url: "/scanLibrary",
     method: "post",
     data: { mode },
-  });
-}
-
-export function getBackendVersions(params) {
-  return request(BASE_URL,{
-    url: "/getBackendVersions",
-    method: "get",
-    params,
-  });
-}
-export function testBackendConnection(data) {
-  return request(BASE_URL,{
-    url: "/testBackendConnection",
-    method: "post",
-    data,
   });
 }
 
@@ -500,10 +526,45 @@ export function saveAuthConfig(data) {
   });
 }
 
+// 查询当前用户角色（第一个创建的用户为管理员）
+export function getCurrentUser(params) {
+  return request(BASE_URL,{
+    url: "/currentUser",
+    method: "get",
+    params,
+  });
+}
+
 // 重启后端进程
 export function restartBackend() {
   return request(BASE_URL,{
     url: "/restartBackend",
     method: "post",
+  });
+}
+
+// ---------- 部署机文件系统浏览（管理员选择文件夹） ----------
+export function getFsRoots(params) {
+  return request(BASE_URL, {
+    url: "/fs/roots",
+    method: "get",
+    params,
+  });
+}
+
+export function getFsList(params, options = {}) {
+  return request(BASE_URL, {
+    url: "/fs/list",
+    method: "get",
+    params,
+    silent: !!options.silent,
+  });
+}
+
+export function createFsFolder(data) {
+  return request(BASE_URL, {
+    url: "/fs/mkdir",
+    method: "post",
+    data,
   });
 }

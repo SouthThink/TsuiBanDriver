@@ -39,6 +39,7 @@ import { useDark } from "@vueuse/core";
 import { translate } from "@/utils/translate";
 import { username, setUsername } from "@/utils/user";
 import { pullUserSettings } from "@/utils/userSettings";
+import { loadUserRole } from "@/utils/userRole";
 
 useDark();
 
@@ -56,6 +57,8 @@ const confirmUsername = async () => {
   try {
     setUsername(name);
     await pullUserSettings();
+    // 首次创建的用户会被后端登记为管理员
+    await loadUserRole(true);
     showUsernameDialog.value = false;
     // 设置（如语言）需要重新载入才能全局生效
     window.location.reload();

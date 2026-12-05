@@ -3,7 +3,7 @@
     <!-- 左侧分类导航：点击滚动定位，滚动时自动高亮 -->
     <nav class="settings-nav">
       <button
-        v-for="section in settingsSections"
+        v-for="section in visibleSettingsSections"
         :key="section.id"
         type="button"
         class="settings-nav-item"
@@ -18,7 +18,7 @@
     <!-- 右侧设置内容 -->
     <div ref="contentRef" class="settings-content">
       <section
-        v-for="section in settingsSections"
+        v-for="section in visibleSettingsSections"
         :key="section.id"
         :ref="(el) => setSectionRef(section.id, el)"
         class="settings-section"
@@ -36,7 +36,7 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   Brush,
   Calendar,
@@ -47,9 +47,11 @@ import {
   InfoFilled,
   Lock,
   Search,
+  Share,
   User,
 } from "@element-plus/icons-vue";
 import { translate } from "@/utils/translate";
+import { isAdmin } from "@/utils/userRole";
 import userSetting from "./components/userSetting.vue";
 import darkSwitch from "./components/darkSwitch.vue";
 import language from "./components/language.vue";
@@ -57,6 +59,7 @@ import downPageIsTableBtn from "./components/downPageIsTableBtn.vue";
 import danmakuSetting from "./components/danmakuSetting.vue";
 import timeTableSetting from "./components/timeTableSetting.vue";
 import searchSetting from "./components/searchSetting.vue";
+import proxySetting from "./components/proxySetting.vue";
 import scanSetting from "./components/scanSetting.vue";
 import backendSetting from "./components/backendSetting.vue";
 import authSetting from "./components/authSetting.vue";
@@ -88,12 +91,21 @@ const settingsSections = [
     id: "search",
     label: "搜索设置",
     icon: Search,
+    adminOnly: true,
     components: [searchSetting],
+  },
+  {
+    id: "proxy",
+    label: "代理设置",
+    icon: Share,
+    adminOnly: true,
+    components: [proxySetting],
   },
   {
     id: "ai",
     label: "AI设置",
     icon: ChatDotRound,
+    adminOnly: true,
     components: [aiSetting],
   },
   {
@@ -106,18 +118,21 @@ const settingsSections = [
     id: "scan",
     label: "扫描设置",
     icon: FolderOpened,
+    adminOnly: true,
     components: [scanSetting],
   },
   {
     id: "backend",
     label: "后端设置",
     icon: Connection,
+    adminOnly: true,
     components: [backendSetting],
   },
   {
     id: "auth",
     label: "密码保护",
     icon: Lock,
+    adminOnly: true,
     components: [authSetting],
   },
   {
@@ -127,6 +142,11 @@ const settingsSections = [
     components: [about],
   },
 ];
+
+// 普通用户只看到用户级设置，全局配置（搜索/AI/扫描/后端/密码）仅管理员可见
+const visibleSettingsSections = computed(() =>
+  settingsSections.filter((section) => !section.adminOnly || isAdmin.value)
+);
 
 const activeSection = ref(settingsSections[0].id);
 const contentRef = ref(null);
@@ -149,8 +169,8 @@ const scrollToSection = (id) => {
 const updateActiveSection = () => {
   const containerTop =
     scrollParent && scrollParent !== window ? scrollParent.getBoundingClientRect().top : 0;
-  let current = settingsSections[0].id;
-  for (const section of settingsSections) {
+  let current = visibleSettingsSections.value[0]?.id || "";
+  for (const section of visibleSettingsSections.value) {
     const el = sectionEls[section.id];
     if (!el) continue;
     if (el.getBoundingClientRect().top - containerTop <= 40) current = section.id;

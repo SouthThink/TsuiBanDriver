@@ -9,7 +9,7 @@
     <div v-else class="feed-list">
       <div
         v-for="row in tableData"
-        :key="row.title"
+        :key="row.id"
         class="feed-item"
         :class="{ 'is-expanded': isExpanded(row), 'has-error': row.hasError }"
       >
@@ -45,7 +45,7 @@
           </el-tooltip>
 
           <div class="feed-info">
-            <div v-if="editingTitle !== row.title" class="feed-text">
+            <div v-if="editingId !== row.id" class="feed-text">
               <div class="feed-title" :title="row.title">{{ row.title }}</div>
               <div class="feed-meta">
                 <span>{{ row.articles.length }} {{ translate('个条目') }}</span>
@@ -146,9 +146,9 @@
             </div>
             <div
               v-for="article in row.articles"
-              :key="article.title"
+              :key="article.id"
               class="article-item"
-              :class="{ 'is-unread': !article.isRead }"
+              :class="{ 'is-unread': !article.read }"
             >
               <span class="article-dot" />
               <span class="article-title" :title="article.title">
@@ -190,50 +190,50 @@ import { deepEqual } from '@/utils/utils.js'
 import { translate } from '@/utils/translate'
 
 const props = defineProps({
-  data: { type: Object, default: () => ({}) },
+  data: { type: Array, default: () => [] },
   loading: { type: Boolean, default: false },
   showActions: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['delete', 'refresh', 'rename', 'markRead', 'download'])
 
-const editingTitle = ref('')
+const editingId = ref('')
 const editName = ref('')
 const tableData = ref([])
 const renameInputRef = ref(null)
-// 记录展开的订阅源标题，刷新数据后仍保持展开状态
-const expandedTitles = reactive(new Set())
+// 记录展开的订阅源 ID，刷新数据后仍保持展开状态
+const expandedIds = reactive(new Set())
 
 const rawData = computed(() => props.data)
 
 // 数据每 3 秒轮询一次：内容未变化时复用原对象，避免整表重建与闪烁
 const processData = () => {
   const raw = rawData.value
-  if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) {
+  if (!Array.isArray(raw) || raw.length === 0) {
     if (tableData.value.length > 0) tableData.value = []
     return
   }
 
-  const prevMap = new Map(tableData.value.map((row) => [row.title, row]))
-  const rows = Object.keys(raw)
-    .sort()
-    .map((item) => {
-      const feed = raw[item] || {}
+  const prevMap = new Map(tableData.value.map((row) => [row.id, row]))
+  const rows = raw
+    .map((feed) => {
       const articles = Array.isArray(feed.articles) ? feed.articles : []
       return {
         ...feed,
         articles,
-        title: item,
-        unReadNum: articles.filter((article) => !article.isRead).length,
+        title: feed.name || feed.url || feed.id,
+        hasError: !!feed.error,
+        unReadNum: articles.filter((article) => !article.read).length,
         // 保留刷新中的状态，避免轮询重建数据时按钮 loading 丢失
-        isLoading: prevMap.get(item)?.isLoading ?? false,
+        isLoading: prevMap.get(feed.id)?.isLoading ?? false,
       }
     })
+    .sort((a, b) => a.title.localeCompare(b.title))
 
   if (deepEqual(rows, tableData.value)) return
 
   tableData.value = rows.map((row) => {
-    const prev = prevMap.get(row.title)
+    const prev = prevMap.get(row.id)
     if (!prev) return { ...row, isLoading: false }
     // isLoading 由父组件在刷新请求期间维护，合并时不覆盖
     const { isLoading, ...rest } = row
@@ -242,27 +242,27 @@ const processData = () => {
   })
 
   // 清理已被删除订阅源的展开状态
-  const titles = new Set(rows.map((row) => row.title))
-  Array.from(expandedTitles).forEach((title) => {
-    if (!titles.has(title)) expandedTitles.delete(title)
+  const ids = new Set(rows.map((row) => row.id))
+  Array.from(expandedIds).forEach((id) => {
+    if (!ids.has(id)) expandedIds.delete(id)
   })
 }
 
 watch(rawData, processData, { immediate: true })
 
-const isExpanded = (row) => expandedTitles.has(row.title)
+const isExpanded = (row) => expandedIds.has(row.id)
 
 const toggleExpand = (row) => {
-  if (expandedTitles.has(row.title)) {
-    expandedTitles.delete(row.title)
+  if (expandedIds.has(row.id)) {
+    expandedIds.delete(row.id)
   } else {
-    expandedTitles.add(row.title)
+    expandedIds.add(row.id)
   }
 }
 
 const startRename = async (row) => {
   editName.value = row.title
-  editingTitle.value = row.title
+  editingId.value = row.id
   await nextTick()
   // v-for 内的 ref 会收集为数组
   const input = Array.isArray(renameInputRef.value)
@@ -273,14 +273,14 @@ const startRename = async (row) => {
 }
 
 const confirmRename = (row) => {
-  if (editName.value && editName.value !== editingTitle.value) {
-    emit('rename', editingTitle.value, editName.value)
+  if (editName.value && editName.value !== row.title) {
+    emit('rename', row, editName.value)
   }
   cancelRename()
 }
 
 const cancelRename = () => {
-  editingTitle.value = ''
+  editingId.value = ''
   editName.value = ''
 }
 

@@ -73,7 +73,7 @@
             {{ group.subgroupname }}
           </span>
           <el-button
-            v-if="qBittorrentEnabled"
+            v-if="canUseDownloader"
             type="primary"
             plain
             size="small"
@@ -105,7 +105,7 @@ import {
 import { Search } from "@element-plus/icons-vue";
 import { ElNotification } from "element-plus";
 import { translate } from "@/utils/translate";
-import { qBittorrentEnabled } from "@/utils/backendStatus";
+import { canUseDownloader } from "@/utils/userRole";
 
 const route = useRoute();
 const isMobile = useMediaQuery("(max-width: 768px)");

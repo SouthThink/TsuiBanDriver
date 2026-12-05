@@ -25,7 +25,7 @@
           <el-icon><Download /></el-icon>
         </div>
         <div class="stat-info">
-          <div class="stat-value">{{ formatSpeed(stats.dlspeed) }}</div>
+          <div class="stat-value">{{ formatSpeed(stats.downloadSpeed) }}</div>
           <div class="stat-label">{{ translate("下载速度") }}</div>
         </div>
       </div>
@@ -34,7 +34,7 @@
           <el-icon><Upload /></el-icon>
         </div>
         <div class="stat-info">
-          <div class="stat-value">{{ formatSpeed(stats.upspeed) }}</div>
+          <div class="stat-value">{{ formatSpeed(stats.uploadSpeed) }}</div>
           <div class="stat-label">{{ translate("上传速度") }}</div>
         </div>
       </div>
@@ -125,6 +125,26 @@
             <el-text>{{ scope.row.name }}</el-text>
           </template>
         </el-table-column>
+        <el-table-column
+          prop="savePath"
+          :label="translate('保存路径')"
+          min-width="220"
+          show-overflow-tooltip
+        />
+        <el-table-column prop="addedAt" :label="translate('添加时间')" width="120">
+          <template #default="scope">
+            {{ formatDate(scope.row.addedAt) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="progress" :label="translate('下载进度')" width="170">
+          <template #default="scope">
+            <el-progress
+              :percentage="parseFloat(scope.row.progress.toFixed(1))"
+              :status="scope.row.progress < 100 ? '' : 'success'"
+              :stroke-width="10"
+            />
+          </template>
+        </el-table-column>
         <el-table-column :label="translate('状态')" width="100">
           <template #default="scope">
             <el-tag :type="stateColor(scope.row.state)" size="small" effect="light">
@@ -132,13 +152,26 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="progress" :label="translate('下载进度')" width="170">
+        <el-table-column prop="eta" :label="translate('剩余')" width="100">
           <template #default="scope">
-            <el-progress
-              :percentage="parseFloat((scope.row.progress * 100).toFixed(1))"
-              :status="scope.row.progress !== 1 ? '' : 'success'"
-              :stroke-width="10"
-            />
+            {{ formatTime(scope.row.eta) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="downloadSpeed" :label="translate('下载速度')" width="105">
+          <template #default="scope">
+            {{ formatSpeed(scope.row.downloadSpeed) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="uploadSpeed" :label="translate('上传速度')" width="105">
+          <template #default="scope">
+            {{ formatSpeed(scope.row.uploadSpeed) }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="seedsTotal" :label="translate('做种数')" width="90" />
+        <el-table-column prop="peers" :label="translate('用户')" width="90" />
+        <el-table-column prop="downloaded" :label="translate('已下载')" width="90">
+          <template #default="scope">
+            {{ fileSize(scope.row.downloaded) }}
           </template>
         </el-table-column>
         <el-table-column :label="translate('大小')" width="90">
@@ -146,43 +179,11 @@
             {{ fileSize(scope.row.size) }}
           </template>
         </el-table-column>
-        <el-table-column prop="downloaded" :label="translate('已下载')" width="90">
+        <el-table-column prop="completedAt" :label="translate('完成时间')" width="120">
           <template #default="scope">
-            {{ fileSize(scope.row.downloaded) }}
+            {{ formatDate(scope.row.completedAt) }}
           </template>
         </el-table-column>
-        <el-table-column prop="dlspeed" :label="translate('速度')" width="95">
-          <template #default="scope">
-            {{ formatSpeed(scope.row.dlspeed) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="upspeed" :label="translate('上传')" width="95">
-          <template #default="scope">
-            {{ formatSpeed(scope.row.upspeed) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="eta" :label="translate('剩余')" width="100">
-          <template #default="scope">
-            {{ formatTime(scope.row.eta) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="num_complete" :label="translate('做种数')" width="90" />
-        <el-table-column prop="added_on" :label="translate('添加时间')" width="120">
-          <template #default="scope">
-            {{ formatDate(scope.row.added_on) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="completion_on" :label="translate('完成时间')" width="120">
-          <template #default="scope">
-            {{ formatDate(scope.row.completion_on) }}
-          </template>
-        </el-table-column>
-        <el-table-column
-          prop="save_path"
-          :label="translate('保存路径')"
-          min-width="220"
-          show-overflow-tooltip
-        />
       </el-table>
     </div>
 
@@ -194,7 +195,7 @@
       >
         <div
           v-for="torrent in filteredTorrents"
-          :key="torrent.id"
+          :key="torrent.hash"
           class="torrent-card"
           :class="{ 'is-selected': isTorrentSelected(torrent) }"
         >
@@ -240,8 +241,8 @@
 
           <el-progress
             class="torrent-progress"
-            :percentage="parseFloat((torrent.progress * 100).toFixed(1))"
-            :status="torrent.progress !== 1 ? '' : 'success'"
+            :percentage="parseFloat(torrent.progress.toFixed(1))"
+            :status="torrent.progress < 100 ? '' : 'success'"
             :stroke-width="6"
           />
 
@@ -253,22 +254,22 @@
               <em>{{ translate("已下载") }}</em>{{ fileSize(torrent.downloaded) }}
             </span>
             <span class="meta-item">
-              <em>{{ translate("速度") }}</em>{{ formatSpeed(torrent.dlspeed) }}
+              <em>{{ translate("速度") }}</em>{{ formatSpeed(torrent.downloadSpeed) }}
             </span>
             <span class="meta-item">
-              <em>{{ translate("上传") }}</em>{{ formatSpeed(torrent.upspeed) }}
+              <em>{{ translate("上传") }}</em>{{ formatSpeed(torrent.uploadSpeed) }}
             </span>
             <span class="meta-item">
               <em>{{ translate("剩余") }}</em>{{ formatTime(torrent.eta) }}
             </span>
             <span class="meta-item">
-              <em>{{ translate("做种数") }}</em>{{ torrent.num_complete }}
+              <em>{{ translate("做种数") }}</em>{{ torrent.seedsTotal }}
             </span>
           </div>
 
-          <div class="torrent-path" :title="torrent.save_path">
+          <div class="torrent-path" :title="torrent.savePath">
             <el-icon><FolderOpened /></el-icon>
-            <span>{{ torrent.save_path }}</span>
+            <span>{{ torrent.savePath }}</span>
           </div>
         </div>
       </div>
@@ -306,11 +307,19 @@
         </el-menu-item>
       </el-menu>
     </div>
+
+    <!-- 移动文件位置：管理员通过文件夹选择弹窗选择部署机目录 -->
+    <FolderPicker
+      v-model="folderPickerVisible"
+      :title="folderPickerTitle"
+      :initial-path="folderPickerInitial"
+      @confirm="handleLocationPicked"
+    />
   </div>
 </template>
 
 <script setup>
-import { getDownloadList, deleteTorrents, setLocation, torrentsAction } from "@/api/yzrServer";
+import { getTorrentList, deleteTorrents, setLocation, torrentsAction } from "@/api/yzrServer";
 import { ref, reactive, onMounted, onUnmounted, nextTick, computed } from "vue";
 import {
   Delete,
@@ -335,10 +344,10 @@ import {
   formatTime,
   formatSpeed,
   stateText,
-  mergeObjects,
   stateColor,
 } from "@/utils/utils.js";
 import { translate } from "@/utils/translate";
+import FolderPicker from "@/components/FolderPicker/index.vue";
 
 const torrents = ref([]);
 const tableRef = ref(null);
@@ -352,11 +361,10 @@ const filteredTorrents = computed(() => {
   return torrents.value.filter(
     (torrent) =>
       torrent.name.toLowerCase().includes(query) ||
-      torrent.save_path.toLowerCase().includes(query)
+      torrent.savePath.toLowerCase().includes(query)
   );
 });
 const timer = ref(null);
-const rid = ref(0);
 const fetching = ref(false);
 const loading = ref(false);
 
@@ -364,17 +372,17 @@ const loading = ref(false);
 const stats = computed(() => {
   let downloading = 0;
   let seeding = 0;
-  let dlspeed = 0;
-  let upspeed = 0;
+  let downloadSpeed = 0;
+  let uploadSpeed = 0;
   torrents.value.forEach((torrent) => {
     if (!isStoppedState(torrent.state)) {
-      if (torrent.progress >= 1) seeding += 1;
+      if (torrent.progress >= 100) seeding += 1;
       else downloading += 1;
     }
-    dlspeed += torrent.dlspeed || 0;
-    upspeed += torrent.upspeed || 0;
+    downloadSpeed += torrent.downloadSpeed || 0;
+    uploadSpeed += torrent.uploadSpeed || 0;
   });
-  return { downloading, seeding, dlspeed, upspeed };
+  return { downloading, seeding, downloadSpeed, uploadSpeed };
 });
 
 // 行右键菜单：记录目标行与鼠标位置
@@ -417,20 +425,18 @@ const handleGlobalContextMenu = (event) => {
   closeContextMenu();
 };
 
-// 暂停/停止状态（qBittorrent 5.0 起 pausedDL/pausedUP 改名为 stoppedDL/stoppedUP）
-const isStoppedState = (state) =>
-  ["pausedDL", "pausedUP", "stoppedDL", "stoppedUP"].includes(state);
-// 强制状态（forcedDL / forcedUP / forcedMetaDL）
-const isForcedState = (state) =>
-  typeof state === "string" && state.startsWith("forced");
+// 暂停/停止状态（内置下载器与 qBittorrent 适配后的统一枚举）
+const isStoppedState = (state) => state === "paused";
+// 强制状态由下载器返回的 forced 字段标识
+const isForcedState = (row) => !!row?.forced;
 
-// 菜单操作：delete/setLocation 走专用接口，其余动作经 /torrentsAction 透传给 qBittorrent
+// 菜单操作：delete/setLocation 走专用接口，其余动作经 /torrents/action
 // visible 控制互斥项：暂停↔启动、强制启动↔取消强制，只显示当前该做的那个
 const menuActions = [
   { action: "resume", label: "启动", icon: VideoPlay, type: "primary", visible: (row) => isStoppedState(row?.state) },
   { action: "pause", label: "暂停", icon: VideoPause, type: "warning", visible: (row) => !isStoppedState(row?.state) },
-  { action: "forceStart", label: "强制启动", icon: TopRight, type: "success", value: "true", visible: (row) => !isForcedState(row?.state) },
-  { action: "forceStart", label: "取消强制", icon: BottomRight, type: "info", value: "false", visible: (row) => isForcedState(row?.state) },
+  { action: "forceStart", label: "强制启动", icon: TopRight, type: "success", enabled: true, visible: (row) => !isForcedState(row) },
+  { action: "forceStart", label: "取消强制", icon: BottomRight, type: "info", enabled: false, visible: (row) => isForcedState(row) },
   { action: "recheck", label: "检查文件", icon: CircleCheck, type: "primary" },
   { action: "reannounce", label: "更新Tracker", icon: Promotion, type: "primary" },
   { action: "setLocation", label: "移动位置", icon: Edit, type: "primary" },
@@ -452,9 +458,9 @@ const runMenuAction = (item, row) => {
   if (!item || !row) return;
   if (item.action === "delete") return removeTorrent(row);
   if (item.action === "setLocation") return setLocationBtn(row);
-  const data = { action: item.action, hashes: row.infohash_v1 };
-  // 强制启动/取消强制是同一个接口（setForceStart），靠 value 区分
-  if (item.value !== undefined) data.value = item.value;
+  const data = { action: item.action, hashes: [row.hash] };
+  // 强制启动/取消强制是同一个接口（forceStart），靠 enabled 区分
+  if (item.enabled !== undefined) data.enabled = item.enabled;
   torrentsAction(data)
     .then((res) => {
       if (res.code === 200) {
@@ -463,7 +469,7 @@ const runMenuAction = (item, row) => {
           message: translate("操作成功"),
           type: "success",
         });
-        rid.value = 0;
+        getDownloadListBtn();
       }
     })
     .catch(() => {});
@@ -474,13 +480,12 @@ const sortingType = ref("default");
 const sortingTypeList = [
   { name: "默认", type: "default" },
   { name: "名称", type: "name" },
-  { name: "路径", type: "save_path" },
+  { name: "路径", type: "savePath" },
   { name: "大小", type: "size" },
-  { name: "时间", type: "added_on" },
+  { name: "时间", type: "addedAt" },
   { name: "进度", type: "progress" },
 ];
 const sortingWay = ref(false);
-var resData = {};
 
 const handleSelectionChange = (selection) => {
   selectedTorrents.value = selection;
@@ -488,18 +493,18 @@ const handleSelectionChange = (selection) => {
 
 const handleCardSelection = (torrent) => {
   if (torrent.isSelected) {
-    if (!selectedTorrents.value.find((t) => t.infohash_v1 === torrent.infohash_v1)) {
+    if (!selectedTorrents.value.find((t) => t.hash === torrent.hash)) {
       selectedTorrents.value.push(torrent);
     }
   } else {
     selectedTorrents.value = selectedTorrents.value.filter(
-      (t) => t.infohash_v1 !== torrent.infohash_v1
+      (t) => t.hash !== torrent.hash
     );
   }
 };
 
 const isTorrentSelected = (torrent) => {
-  return selectedTorrents.value.some((t) => t.infohash_v1 === torrent.infohash_v1);
+  return selectedTorrents.value.some((t) => t.hash === torrent.hash);
 };
 
 const selectAll = () => {
@@ -547,7 +552,7 @@ const batchDelete = () => {
     }
   )
     .then(() => {
-      const hashes = selectedTorrents.value.map((t) => t.infohash_v1).join("|");
+      const hashes = selectedTorrents.value.map((t) => t.hash);
       deleteTorrents({ hashes, deleteFiles: true })
         .then((res) => {
           if (res.code === 200) {
@@ -557,7 +562,7 @@ const batchDelete = () => {
               type: "success",
             });
             clearSelection();
-            rid.value = 0;
+            getDownloadListBtn();
           }
         })
         .catch(() => {});
@@ -565,43 +570,54 @@ const batchDelete = () => {
     .catch(() => {});
 };
 
-const batchSetLocation = () => {
-  if (selectedTorrents.value.length === 0) return;
+// 文件夹选择弹窗状态
+const folderPickerVisible = ref(false);
+const folderPickerTitle = ref("");
+const folderPickerInitial = ref("");
+const folderPickerHashes = ref([]);
+const folderPickerSuccessMsg = ref("修改成功");
+const folderPickerBatch = ref(false);
 
-  const hashes = selectedTorrents.value.map((t) => t.infohash_v1).join("|");
-  const defaultLocation = selectedTorrents.value[0].save_path;
+const openLocationPicker = (hashes, initialPath, title, successMsg, batch) => {
+  folderPickerHashes.value = hashes;
+  folderPickerInitial.value = initialPath || "";
+  folderPickerTitle.value = title;
+  folderPickerSuccessMsg.value = successMsg;
+  folderPickerBatch.value = !!batch;
+  folderPickerVisible.value = true;
+};
 
-  ElMessageBox.prompt(
-    translate("批量移动位置"),
-    {
-      confirmButtonText: translate("确定"),
-      cancelButtonText: translate("取消"),
-      inputPattern: /\S/,
-      inputErrorMessage: translate("地址路径不能为空"),
-      inputValue: defaultLocation,
-    }
-  )
-    .then(({ value }) => {
-      ElNotification({
-        title: translate("正在修改"),
-        message: value,
-        type: "info",
-      });
-      setLocation({ location: value, hashes })
-        .then((res) => {
-          if (res.code === 200) {
-            ElNotification({
-              title: translate("成功"),
-              message: translate("批量移动成功"),
-              type: "success",
-            });
-            clearSelection();
-            rid.value = 0;
-          }
-        })
-        .catch(() => {});
+const handleLocationPicked = (path) => {
+  if (!path) return;
+  ElNotification({
+    title: translate("正在修改"),
+    message: path,
+    type: "info",
+  });
+  setLocation({ location: path, hashes: folderPickerHashes.value })
+    .then((res) => {
+      if (res.code === 200) {
+        ElNotification({
+          title: translate("成功"),
+          message: translate(folderPickerSuccessMsg.value),
+          type: "success",
+        });
+        if (folderPickerBatch.value) clearSelection();
+        getDownloadListBtn();
+      }
     })
     .catch(() => {});
+};
+
+const batchSetLocation = () => {
+  if (selectedTorrents.value.length === 0) return;
+  openLocationPicker(
+    selectedTorrents.value.map((t) => t.hash),
+    selectedTorrents.value[0].savePath,
+    translate("批量移动位置"),
+    "批量移动成功",
+    true
+  );
 };
 
 const getDownloadListBtn = () => {
@@ -609,27 +625,18 @@ const getDownloadListBtn = () => {
   if (fetching.value) return;
   fetching.value = true;
   loading.value = true;
-  getDownloadList({ rid: rid.value })
+  getTorrentList()
     .then((res) => {
-      if (rid.value === 0) {
-        resData = res.data;
-      } else {
-        resData = mergeObjects(resData, res.data);
-      }
-      rid.value = resData.rid;
-      const selectedHashes = selectedTorrents.value.map((t) => t.infohash_v1);
-      torrents.value = [];
-      let torrent = resData.torrents;
-      Object.keys(torrent).forEach((key) => {
-        const torrentItem = torrent[key];
-        torrentItem.isSelected = selectedHashes.includes(torrentItem.infohash_v1);
-        torrents.value.push(torrentItem);
-      });
+      const selectedHashes = selectedTorrents.value.map((t) => t.hash);
+      torrents.value = (res.data || []).map((torrent) => ({
+        ...torrent,
+        isSelected: selectedHashes.includes(torrent.hash),
+      }));
       sortingList(sortingType.value);
       nextTick(() => {
         if (tableRef.value && tOrC.value === "table") {
           const selectedItems = torrents.value.filter((t) =>
-            selectedHashes.includes(t.infohash_v1)
+            selectedHashes.includes(t.hash)
           );
           selectedItems.forEach((item) => {
             tableRef.value.toggleRowSelection(item, true);
@@ -659,7 +666,7 @@ const removeTorrent = async (id) => {
     }
   )
     .then(() => {
-      deleteTorrents({ hashes: id.infohash_v1, deleteFiles: true })
+      deleteTorrents({ hashes: [id.hash], deleteFiles: true })
         .then((res) => {
           if (res.code === 200) {
             ElNotification({
@@ -667,7 +674,7 @@ const removeTorrent = async (id) => {
               message: translate("删除成功"),
               type: "success",
             });
-            rid.value = 0;
+            getDownloadListBtn();
           }
         })
         .catch(() => {});
@@ -676,37 +683,17 @@ const removeTorrent = async (id) => {
 };
 
 const setLocationBtn = (row) => {
-  ElMessageBox.prompt(translate("移动位置"), {
-    confirmButtonText: translate("确定"),
-    cancelButtonText: translate("取消"),
-    inputPattern: /\S/,
-    inputErrorMessage: translate("地址路径不能为空"),
-    inputValue: row.save_path,
-  })
-    .then(({ value }) => {
-      ElNotification({
-        title: translate("正在修改"),
-        message: value,
-        type: "info",
-      });
-      setLocation({ location: value, hashes: row.infohash_v1 })
-        .then((res) => {
-          if (res.code === 200) {
-            ElNotification({
-              title: translate("成功"),
-              message: translate("修改成功"),
-              type: "success",
-            });
-          }
-        })
-        .catch(() => {});
-    })
-    .catch(() => {});
+  openLocationPicker(
+    [row.hash],
+    row.savePath,
+    translate("移动位置"),
+    "修改成功"
+  );
 };
 
 const sortingList = () => {
   if (sortingType.value === "default") return;
-  if (sortingType.value === "save_path" || sortingType.value === "name") {
+  if (sortingType.value === "savePath" || sortingType.value === "name") {
     torrents.value = torrents.value.sort((a, b) => {
       return sortingWay.value
         ? a[sortingType.value].localeCompare(b[sortingType.value])

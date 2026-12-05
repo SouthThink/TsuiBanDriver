@@ -20,13 +20,18 @@ import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { mainMenuItems, bottomMenuItems } from "@/utils/menu";
 import { translate } from "@/utils/translate";
-import { qBittorrentEnabled } from "@/utils/backendStatus";
+import { downloaderEnabled } from "@/utils/downloaderStatus";
+import { isAdmin } from "@/utils/userRole";
 
 const route = useRoute();
 
-// 未绑定 qBittorrent 时隐藏订阅、下载菜单
+// 普通用户不显示下载、订阅与 AI；下载器不可用时也隐藏订阅、下载
 const visibleMainMenuItems = computed(() =>
-  mainMenuItems.filter((item) => !item.qbitOnly || qBittorrentEnabled.value)
+  mainMenuItems.filter((item) => {
+    if (item.adminOnly && !isAdmin.value) return false;
+    if (item.qbitOnly && !downloaderEnabled.value) return false;
+    return true;
+  })
 );
 </script>
 

@@ -6,6 +6,7 @@ import router from "./router";
 import "element-plus/theme-chalk/dark/css-vars.css";
 import * as ElementPlusIconsVue from "@element-plus/icons-vue";
 import { username } from "@/utils/user";
+import { loadUserRole } from "@/utils/userRole";
 import {
   pullUserSettings,
   schedulePushUserSettings,
@@ -33,6 +34,8 @@ localStorage.setItem = (key, value) => {
 async function bootstrap() {
   if (username.value) {
     await pullUserSettings();
+    // 拉取用户设置的同时完成用户登记，随后确定是否为管理员
+    await loadUserRole();
   }
   app.mount("#app");
 }

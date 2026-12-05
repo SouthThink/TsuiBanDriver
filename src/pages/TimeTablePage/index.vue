@@ -65,6 +65,7 @@ import { ref, computed, watch, nextTick, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { translate, getCurrentLang } from "@/utils/translate";
 import { bangumiProxy } from "@/api/yzrServer";
+import { isAdmin } from "@/utils/userRole";
 import BangumiCardRow from "@/components/BangumiCardRow/index.vue";
 import "@/components/BangumiCardRow/index.css";
 
@@ -169,9 +170,9 @@ function getTitle(item) {
   return isChinese.value ? (item.name_cn || item.name) : item.name;
 }
 
-// 按时间表设置决定点击行为：进详情页 / 跳搜索页
+// 按时间表设置决定点击行为：进详情页 / 跳搜索页（普通用户只能进详情）
 function onClickItem(item) {
-  if (getClickAction() === "openDetail") {
+  if (!isAdmin.value || getClickAction() === "openDetail") {
     router.push({ name: "animeDetail", query: { bgmId: item.id } });
     return;
   }
