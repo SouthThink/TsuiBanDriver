@@ -360,6 +360,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: nowrap;
   gap: 16px;
   min-height: 56px;
   padding: 12px 0;
@@ -373,9 +374,17 @@ onBeforeUnmount(() => {
   border-bottom: none;
 }
 
+/* 标签始终与右侧控件垂直居中，不被控件高度影响 */
 .settings-page .setting-item > :first-child {
+  flex: 0 0 auto;
+  align-self: center;
   font-size: 14px;
+  line-height: 1.5;
   color: var(--el-text-color-primary);
+}
+
+.settings-page .setting-item > :not(:first-child) {
+  align-self: center;
 }
 
 @media (max-width: 768px) {

@@ -48,6 +48,7 @@
       <!-- 展开侧边栏（桌面端折叠后 / 移动端抽屉入口） -->
       <div class="chat-topbar">
         <el-button
+          v-if="!sidebarVisible"
           :icon="Expand"
           circle
           size="small"
@@ -129,6 +130,11 @@
                 <span class="thinking-dot"></span>
                 {{ translate('思考中') }}...
               </div>
+              <div v-else-if="item.type === 'retry'" class="retry-hint">
+                <el-icon class="retry-icon"><Loading /></el-icon>
+                <span>{{ translate('正在重试') }}</span>
+                <span v-if="item.content" class="retry-detail">{{ item.content }}</span>
+              </div>
               <template v-else-if="item.type === 'tool'">
                 <div class="tool-row">
                   <div class="tool-row-head" @click="toggleTool(`s-${idx}`)">
@@ -180,19 +186,58 @@
           />
           <div class="chat-input-actions">
             <div class="chat-input-toolbar"></div>
+            <el-popover
+              v-model:visible="modelPanelVisible"
+              trigger="click"
+              placement="top-end"
+              width="auto"
+              popper-class="ai-model-popper"
+            >
+              <template #reference>
+                <button type="button" class="model-trigger">
+                  <span class="model-trigger-name">{{ activeModel || translate('选择模型') }}</span>
+                  <el-icon class="model-trigger-arrow"><ArrowDown /></el-icon>
+                </button>
+              </template>
+              <div class="model-panel">
+                <template v-if="modelOptions.length">
+                  <template v-for="group in modelOptions" :key="group.id">
+                    <div class="model-group-title">{{ group.name }}</div>
+                    <div
+                      v-for="m in group.models"
+                      :key="`${group.id}::${m}`"
+                      :class="['model-option', { active: group.id === activeProvider && m === activeModel }]"
+                      @click="chooseModel(group.id, m)"
+                    >
+                      <span
+                        class="model-option-badge"
+                        :style="{ background: providerColor(group.id) }"
+                      >{{ providerInitial(group.name) }}</span>
+                      <span class="model-option-name">{{ m }}</span>
+                      <el-icon
+                        v-if="group.id === activeProvider && m === activeModel"
+                        class="model-option-check"
+                      ><Check /></el-icon>
+                    </div>
+                  </template>
+                </template>
+                <div v-else class="model-empty">
+                  {{ translate("暂无可用模型，请先配置服务商") }}
+                </div>
+              </div>
+            </el-popover>
             <el-button
               v-if="loading"
               type="danger"
+              circle
               :icon="VideoPause"
               @click="stopGeneration"
-            >
-              {{ translate("停止") }}
-            </el-button>
+            />
             <el-button
               v-else
               type="primary"
               circle
-              :icon="Promotion"
+              :icon="ArrowUpBold"
               :disabled="!inputText.trim()"
               @click="sendMessage"
             />
@@ -204,18 +249,35 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick, markRaw, onMounted } from 'vue'
-import { ChatDotRound, User, Cpu, Promotion, Tools, ArrowRight, VideoPause, Plus, Delete, Expand, Fold } from '@element-plus/icons-vue'
+import { ref, computed, nextTick, markRaw, onMounted, onUnmounted } from 'vue'
+import { ChatDotRound, User, Cpu, Tools, ArrowRight, ArrowDown, ArrowUpBold, Check, VideoPause, Plus, Delete, Expand, Fold, Loading } from '@element-plus/icons-vue'
 import { marked } from 'marked'
 import { translate } from '@/utils/translate'
 import { username } from '@/utils/user'
 import SearchResult from '@/components/SearchResult/index.vue'
 import SubscribeTable from '@/components/SubscribeTable/index.vue'
 import {
-  getAiConversations,
-  getAiConversation,
   deleteAiConversation,
 } from '@/api/yzrServer.js'
+import {
+  conversations,
+  currentConvId,
+  messages,
+  loading,
+  streamingItems,
+  activeProvider,
+  activeModel,
+  modelOptions,
+  loadConversations,
+  loadModelOptions,
+  restoreSession,
+  openConversation,
+  startNewChat,
+  sendAiMessage,
+  stopGeneration,
+  setActiveModel,
+  setScrollHandler,
+} from '@/utils/aiChatSession.js'
 
 const componentMap = {
   SearchResult: markRaw(SearchResult),
@@ -227,22 +289,33 @@ const getToolResultComponent = (componentName) => {
 }
 
 // ---- 对话列表状态 ----
-const conversations = ref([])
-const currentConvId = ref(null)
 // 桌面端控制侧边栏折叠，移动端控制抽屉显隐
 const sidebarVisible = ref(window.innerWidth > 768)
 
 // ---- 聊天状态 ----
-const messages = ref([])
 const inputText = ref('')
-const loading = ref(false)
-const streamingItems = ref([])
 const messageContainer = ref(null)
 const switchingConv = ref(false)
-let abortController = null
-let sendPromise = null
 
 const hasAnyContent = computed(() => messages.value.length > 0 || streamingItems.value.length > 0)
+
+// ---- 模型选择器 ----
+const modelPanelVisible = ref(false)
+
+const PROVIDER_COLORS = ['#409eff', '#67c23a', '#e6a23c', '#f56c6c', '#909399', '#9b59b6', '#00b8d9', '#ff7a45']
+
+const providerColor = (id) => {
+  let hash = 0
+  for (const ch of String(id || '')) hash = (hash * 31 + ch.charCodeAt(0)) % PROVIDER_COLORS.length
+  return PROVIDER_COLORS[hash]
+}
+
+const providerInitial = (name) => String(name || '?').trim().charAt(0).toUpperCase() || '?'
+
+const chooseModel = (providerId, model) => {
+  setActiveModel(providerId, model)
+  modelPanelVisible.value = false
+}
 
 // ---- 工具调用渲染：把 tool_call 与紧随其后的 tool_result 合并为一行 ----
 const formatArgsInline = (args) => {
@@ -330,15 +403,6 @@ const scrollToBottom = () => {
 }
 
 // ---- 对话管理 ----
-const loadConversations = async () => {
-  try {
-    const res = await getAiConversations({ username: username.value })
-    if (res.code === 200 && Array.isArray(res.data)) {
-      conversations.value = res.data
-    }
-  } catch {}
-}
-
 // 移动端收起抽屉（桌面端保持侧边栏展开）
 const closeSidebarDrawer = () => {
   if (window.innerWidth <= 768) sidebarVisible.value = false
@@ -348,24 +412,12 @@ const switchConversation = async (convId) => {
   closeSidebarDrawer()
   if (switchingConv.value) return
   // 已加载过的同一对话无需重复请求；消息为空时仍需重新拉取
-  if (convId === currentConvId.value && messages.value.length > 0) return
+  if (convId === currentConvId.value && messages.value.length > 0 && !loading.value) return
 
   switchingConv.value = true
   try {
-    // 若正在流式生成，先中断并等待当前轮次结束，避免新旧消息串台
-    if (loading.value) {
-      stopGeneration()
-      await sendPromise
-    }
-    const res = await getAiConversation({ id: convId, username: username.value })
-    if (res.code === 200 && res.data) {
-      currentConvId.value = convId
-      messages.value = res.data.display_messages || []
-      streamingItems.value = []
-      scrollToBottom()
-    } else if (res && res.msg) {
-      ElMessage.error(res.msg)
-    }
+    // 切换只影响当前页面展示，后台生成任务不会被中断
+    await openConversation(convId)
   } catch (e) {
     ElMessage.error(e?.title || e?.msg || translate('加载对话失败'))
   } finally {
@@ -376,14 +428,8 @@ const switchConversation = async (convId) => {
 const newChat = async () => {
   closeSidebarDrawer()
   if (switchingConv.value) return
-  // 与切换对话保持一致：先中断正在进行的生成
-  if (loading.value) {
-    stopGeneration()
-    await sendPromise
-  }
-  currentConvId.value = null
-  messages.value = []
-  streamingItems.value = []
+  // 仅切换界面到空白新对话，后台任务继续执行
+  startNewChat()
 }
 
 const deleteConv = async (convId) => {
@@ -391,8 +437,7 @@ const deleteConv = async (convId) => {
     const res = await deleteAiConversation({ id: convId, username: username.value })
     if (res.code === 200) {
       if (convId === currentConvId.value) {
-        currentConvId.value = null
-        messages.value = []
+        startNewChat()
       }
       await loadConversations()
     }
@@ -400,12 +445,6 @@ const deleteConv = async (convId) => {
 }
 
 // ---- 发送消息 ----
-const stopGeneration = () => {
-  if (abortController) {
-    abortController.abort()
-  }
-}
-
 const handleEnterKey = (event) => {
   if (event.isComposing || event.shiftKey) return
   event.preventDefault()
@@ -413,189 +452,23 @@ const handleEnterKey = (event) => {
 }
 
 const sendMessage = () => {
-  sendPromise = runSend()
-  return sendPromise
-}
-
-const runSend = async () => {
   const text = inputText.value.trim()
   if (!text || loading.value) return
-
-  messages.value.push({ role: 'user', content: text, time: Date.now() })
   inputText.value = ''
-  scrollToBottom()
-
-  loading.value = true
-  streamingItems.value = []
-  scrollToBottom()
-
-  abortController = new AbortController()
-  const token = localStorage.getItem('token') || ''
-
-  try {
-    const res = await fetch('/yzr/aiChat', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': token,
-      },
-      body: JSON.stringify({
-        message: text,
-        conversation_id: currentConvId.value,
-        username: username.value,
-      }),
-      signal: abortController.signal,
-      credentials: 'include',
-    })
-
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`)
-    }
-
-    const contentType = res.headers.get('content-type') || ''
-
-    if (contentType.includes('text/event-stream')) {
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      let currentEvent = ''
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() || ''
-
-        for (const line of lines) {
-          if (line.startsWith('event:')) {
-            currentEvent = line.slice(6).trim()
-          } else if (line.startsWith('data:')) {
-            const dataStr = line.slice(5).trim()
-            const eventType = currentEvent || ''
-            currentEvent = ''
-
-            if (dataStr === '[DONE]') {
-              break
-            }
-
-            try {
-              const parsed = JSON.parse(dataStr)
-              const type = eventType || parsed.type
-
-              switch (type) {
-                case 'conversation_id':
-                  currentConvId.value = parsed.content
-                  break
-
-                case 'thinking':
-                  if (!streamingItems.value.some(i => i.type === 'thinking')) {
-                    streamingItems.value.push({ type: 'thinking' })
-                  }
-                  break
-
-                case 'tool_call':
-                  streamingItems.value = streamingItems.value.filter(i => i.type !== 'thinking')
-                  streamingItems.value.push({
-                    type: 'tool_call',
-                    name: parsed.name || '',
-                    args: parsed.arguments
-                      ? (typeof parsed.arguments === 'string' ? parsed.arguments : JSON.stringify(parsed.arguments, null, 2))
-                      : JSON.stringify(parsed, null, 2),
-                  })
-                  break
-
-                case 'tool_result':
-                  streamingItems.value.push({
-                    type: 'tool_result',
-                    result: parsed.result != null ? parsed.result : '',
-                    component: parsed.component || null,
-                    data: parsed.data || null,
-                  })
-                  break
-
-                case 'reply_chunk': {
-                  const content = parsed.content || ''
-                  const last = streamingItems.value[streamingItems.value.length - 1]
-                  if (last && last.type === 'text') {
-                    last.content += content
-                  } else {
-                    streamingItems.value.push({ type: 'text', content })
-                  }
-                  break
-                }
-
-                case 'reply_complete':
-                  break
-
-                case 'done':
-                  buffer = ''
-                  break
-
-                default:
-                  if (parsed.content) {
-                    const last = streamingItems.value[streamingItems.value.length - 1]
-                    if (last && last.type === 'text') {
-                      last.content += parsed.content
-                    } else {
-                      streamingItems.value.push({ type: 'text', content: parsed.content })
-                    }
-                  }
-              }
-            } catch {
-              const last = streamingItems.value[streamingItems.value.length - 1]
-              if (last && last.type === 'text') {
-                last.content += dataStr
-              } else {
-                streamingItems.value.push({ type: 'text', content: dataStr })
-              }
-            }
-          }
-        }
-        scrollToBottom()
-      }
-    } else {
-      const data = await res.json()
-      streamingItems.value.push({
-        type: 'text',
-        content: data?.reply || data?.data?.reply || translate('AI未返回有效回复'),
-      })
-    }
-  } catch (e) {
-    if (e.name === 'AbortError') {
-      streamingItems.value.push({ type: 'text', content: translate('（已中断）') })
-      return
-    }
-    streamingItems.value.push({
-      type: 'text',
-      content: translate('请求失败请检查后端服务'),
-    })
-  } finally {
-    loading.value = false
-    if (streamingItems.value.length > 0) {
-      const savedItems = streamingItems.value.filter(i => i.type !== 'thinking')
-      if (savedItems.length > 0) {
-        messages.value.push({
-          role: 'assistant',
-          items: savedItems,
-          content: savedItems
-            .filter(i => i.type === 'text')
-            .map(i => i.content)
-            .join(''),
-        })
-      }
-    }
-    streamingItems.value = []
-    abortController = null
-    scrollToBottom()
-    // 刷新对话列表（标题可能已更新）
-    loadConversations()
-  }
+  sendAiMessage(text)
 }
 
-onMounted(() => {
-  loadConversations()
+onMounted(async () => {
+  setScrollHandler(scrollToBottom)
+  await loadConversations()
+  await loadModelOptions()
+  await restoreSession()
+  scrollToBottom()
+})
+
+onUnmounted(() => {
+  // 只解除页面的滚动绑定，轮询与后端生成继续运行，返回时可续接
+  setScrollHandler(null)
 })
 </script>
 
@@ -710,10 +583,35 @@ onMounted(() => {
   padding: 0 20px;
 }
 
-/* 展开侧边栏按钮：桌面端折叠后显示，移动端常驻作为抽屉入口 */
+/* 顶栏：展开侧边栏按钮，桌面端折叠后显示，移动端常驻作为抽屉入口 */
 .chat-topbar {
   display: none;
   padding: 12px 0 0;
+}
+
+.model-trigger {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 200px;
+  padding: 4px 10px;
+  border: 1px solid var(--el-border-color);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.model-trigger:hover {
+  border-color: var(--el-color-primary);
+}
+
+.model-trigger-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 @media (min-width: 769px) {
@@ -891,6 +789,34 @@ onMounted(() => {
 @keyframes thinking-pulse {
   0%, 100% { opacity: 0.3; transform: scale(0.8); }
   50% { opacity: 1; transform: scale(1.2); }
+}
+
+/* 重试提示 */
+.retry-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--el-color-warning);
+  background: var(--el-color-warning-light-9);
+  border: 1px solid var(--el-color-warning-light-7);
+  border-radius: 8px;
+}
+
+.retry-icon {
+  flex-shrink: 0;
+  animation: retry-spin 1s linear infinite;
+}
+
+.retry-detail {
+  color: var(--el-text-color-secondary);
+}
+
+@keyframes retry-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 /* 工具结果组件容器：窄屏时组件在自身内部横向滚动，不撑破消息气泡 */
@@ -1139,11 +1065,78 @@ onMounted(() => {
   }
 
   .chat-input :deep(.el-textarea__inner) {
-    font-size: 14px;
-  }
+  font-size: 14px;
+}
 
   .chat-input-toolbar {
     min-height: 30px;
   }
+}
+</style>
+
+<style>
+.ai-model-popper {
+  padding: 4px !important;
+}
+
+.ai-model-popper .model-panel {
+  max-height: 420px;
+  min-width: 200px;
+  max-width: 340px;
+  overflow-y: auto;
+}
+
+.ai-model-popper .model-group-title {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.ai-model-popper .model-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.ai-model-popper .model-option:hover {
+  background: var(--el-fill-color-light);
+}
+
+.ai-model-popper .model-option.active {
+  background: var(--el-color-primary-light-9);
+}
+
+.ai-model-popper .model-option-badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  line-height: 20px;
+  text-align: center;
+  flex: 0 0 auto;
+}
+
+.ai-model-popper .model-option-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+
+.ai-model-popper .model-option-check {
+  flex: 0 0 auto;
+  color: var(--el-color-primary);
+}
+
+.ai-model-popper .model-empty {
+  padding: 16px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

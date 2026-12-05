@@ -199,17 +199,12 @@ const saveSetting = (event) => {
   padding-bottom: 28px;
 }
 
-/* 窄屏：滑块行改为上下堆叠，滑块占满整行 */
+/* 窄屏滑块行保持标题与滑块同一行，避免标题看起来被挤到上方 */
 @media (max-width: 768px) {
-  .setting-item.setting-item-slider {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    min-height: 0;
-  }
-
   .danmaku-setting {
     width: auto;
+    flex: 1;
+    min-width: 110px;
     margin: 0 8px;
   }
 }

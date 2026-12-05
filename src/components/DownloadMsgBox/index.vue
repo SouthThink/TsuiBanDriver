@@ -274,7 +274,7 @@
 
 <script setup>
 import { ref, computed, watch } from "vue";
-import { useMediaQuery } from "@vueuse/core";
+import { useMediaQuery, useDebounceFn } from "@vueuse/core";
 import { Plus, Delete } from "@element-plus/icons-vue";
 import {
   getRssRules,
@@ -488,12 +488,12 @@ const getRules = () =>
       ruleInfo.value = {};
     });
 
-const getMatchingArticles = () => {
+const getMatchingArticles = (silent = false) => {
   if (!selectRuleName.value) {
     matchingArticlesList.value = [];
     return;
   }
-  matchingArticlesListLoading.value = true;
+  if (!silent) matchingArticlesListLoading.value = true;
   matchingArticles({ rule: ruleData.value })
     .then((res) => {
       matchingArticlesList.value = Array.isArray(res.data) ? res.data : [];
@@ -505,6 +505,24 @@ const getMatchingArticles = () => {
       matchingArticlesListLoading.value = false;
     });
 };
+
+// 编辑规则条件时实时刷新匹配列表：匹配在后端本地完成，防抖避免频繁请求
+const refreshMatchesDebounced = useDebounceFn(() => {
+  if (!downloadVisibled.value || !selectRuleName.value) return;
+  getMatchingArticles(true);
+}, 400);
+
+watch(
+  () => [
+    ruleData.value.mustContain,
+    ruleData.value.mustNotContain,
+    ruleData.value.useRegex,
+    ruleData.value.episodes,
+  ],
+  () => {
+    refreshMatchesDebounced();
+  }
+);
 
 const removeRuleBtn = () => {
   ElMessageBox.confirm(translate("将永久删除该规则, 是否继续?"), translate("提示"), {

@@ -227,9 +227,46 @@ export function allVersion(params) {
   });
 }
 
-export function aiChat(data) {
+// 预设 AI 服务商列表
+export function getAiProviders() {
+  return request(BASE_URL, {
+    url: "/aiProviders",
+    method: "get",
+  });
+}
+
+// 获取服务商模型目录，供设置页直接选择添加
+export function fetchAiModels(data) {
+  return request(BASE_URL, {
+    url: "/fetchAiModels",
+    method: "post",
+    data,
+    silent: true,
+  });
+}
+
+// 启动 AI 生成：后端后台执行，返回对话 ID；前端通过事件接口获取输出
+export function startAiChat(data) {
   return request(BASE_URL,{
     url: "/aiChat",
+    method: "post",
+    data,
+  });
+}
+
+// 拉取指定对话当前任务的输出事件（offset 支持续传）
+export function getAiChatEvents(params) {
+  return request(BASE_URL,{
+    url: "/aiChatEvents",
+    method: "get",
+    params,
+    silent: true,
+  });
+}
+
+export function stopAiChat(data) {
+  return request(BASE_URL,{
+    url: "/aiChatStop",
     method: "post",
     data,
   });
@@ -243,11 +280,12 @@ export function getAiConversations(params) {
   });
 }
 
-export function getAiConversation(params) {
+export function getAiConversation(params, options = {}) {
   return request(BASE_URL,{
     url: "/aiConversation",
     method: "get",
     params,
+    silent: !!options.silent,
   });
 }
 
