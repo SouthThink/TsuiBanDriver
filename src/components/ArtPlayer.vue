@@ -322,12 +322,39 @@ export default {
       const record = await loadPlayRecord(videoId);
       // 请求期间可能已切换到别的视频
       if (videoId !== this.currentVideoId) return;
+      // 读取失败（后端异常等）时不确定该集有没有进度，不能用 0 覆盖已有记录
+      if (record === undefined) return;
       // 标记已观看：有记录就沿用；没有记录就写 0（不能读播放器里的时间，
       // 换集瞬间播放器里可能还是上一集，会把上一集的进度写到这一集）
       this.reportHistory(record || { position: 0, duration: 0 }).then(() =>
         this.$emit("history-updated")
       );
       this.applyResumePosition(record);
+    },
+
+    // 播放器真正载入某集（loadedmetadata）后，才把它记为「播放器里当前的一集」：
+    // 换源/建播放器后新视频是异步加载的，在它真正载入前 video 里的时间和时长
+    // 要么还是上一集的、要么已被重置为 0，reportHistory/saveOnPageLeave 读到后
+    // 会写错集。载入完成前 playingVideoId 保持旧值，上报会被 playingVideoId 守卫拦下。
+    markPlayingLoaded(videoId) {
+      // 确认播放器里载入的确实是这一集的源（流地址里带 videoId）。只判断 readyState
+      // 不够：换源重置 src 是异步的，在旧源还没清掉前 readyState 可能仍 >=1
+      const isTarget = (video) =>
+        !!video &&
+        video.readyState >= 1 &&
+        String(video.currentSrc || video.src || "").indexOf(`videoId=${videoId}`) !== -1;
+      const mark = () => {
+        // 载入期间可能又切了别的集，只有当前这集才记账
+        if (videoId !== this.currentVideoId) return;
+        if (!isTarget(this.instance && this.instance.video)) return;
+        this.playingVideoId = videoId;
+      };
+      const video = this.instance && this.instance.video;
+      if (isTarget(video)) {
+        mark();
+      } else if (this.instance) {
+        this.instance.once("video:loadedmetadata", mark);
+      }
     },
 
     // 上报播放进度：progress 传入时直接沿用（打开时用于标记已观看，不覆盖已有进度），
@@ -378,16 +405,22 @@ export default {
 
       const video = this.instance.video;
       const videoId = this.currentVideoId;
+      // 必须确认播放器里载入的确实是这一集的源（流地址里带 videoId）。换源是异步的，
+      // 换源完成前 video 里可能还停在上一集，不能把这一集的进度跳到上一集上
+      const isTarget = () =>
+        !!video &&
+        String(video.currentSrc || video.src || "").indexOf(`videoId=${videoId}`) !== -1;
       const seek = () => {
         // 等待元数据期间可能已经切到别的集，不能把这一集的进度跳到别的集上
         if (videoId !== this.currentVideoId) return;
+        if (!isTarget()) return;
         try {
           video.currentTime = position;
         } catch (error) {
           console.error("恢复播放进度失败:", error);
         }
       };
-      if (video.readyState >= 1) {
+      if (video.readyState >= 1 && isTarget()) {
         seek();
       } else {
         this.instance.once("video:loadedmetadata", seek);
@@ -399,10 +432,14 @@ export default {
         return;
       }
       
-      this.currentVideoId = this.videoId;
+      const initialVideoId = this.videoId;
+      this.currentVideoId = initialVideoId;
       
       this.$nextTick(() => {
-        this.getVideoUrls(this.videoId).then(urls => {
+        this.getVideoUrls(initialVideoId).then(urls => {
+          // 请求期间可能已切到别的集（或播放器已由 switchVideo 创建），
+          // 这份晚到的响应不能再用来建播放器，否则播放器载入的会是旧的一集
+          if (this.instance || initialVideoId !== this.currentVideoId) return;
           this.createPlayer(urls);
         });
       });
@@ -475,7 +512,10 @@ export default {
           playsInline: true,
           // 左右拖拽快进 / 长按快进都固定开启，实际是否生效由各自的开关在运行期控制
           gesture: true,
-          autoPlayback: true,
+          // 关闭内置 autoPlayback：项目用后端历史恢复进度（见 onVideoOpened/applyResumePosition）。
+          // 内置版会把进度记在创建播放器时的固定 option.id 下，换集后弹的「上次看到/跳转播放」
+          // 是上一集的进度，点跳转会跳到别的集（进度串位）
+          autoPlayback: false,
           airplay: true,
           fastForward: true,
           autoOrientation: true,
@@ -493,8 +533,8 @@ export default {
         // 播放器实例不要被 Vue 响应式代理：Artplayer 的 plugins 上有不可配置属性，
         // 代理后读取插件会直接抛错（表现为换集时弹幕设置丢失、播放器被重建）
         this.instance = markRaw(new Artplayer(options));
-        // 播放器载入的就是当前这一集
-        this.playingVideoId = this.currentVideoId;
+        // 播放器载入的就是当前这一集（真正载入元数据后才记账，见 markPlayingLoaded）
+        this.markPlayingLoaded(this.currentVideoId);
         // 应用浏览器里保存的字幕字号（内置字幕写 CSS 变量，ASS 在载入轨道时按比例缩放）
         this.applySubtitleFontSize(this.subtitleFontSize, false);
         this.syncSubtitleSettings();
@@ -564,8 +604,10 @@ export default {
         
         try {
           this.instance.url = urls.streamUrl;
-          // 换源后播放器里放的就是这一集了，从这里开始读写进度都以它为准
-          this.playingVideoId = newVideoId;
+          // 换源是异步的：新视频真正载入前，video 里还是上一集（或被重置为 0），
+          // 这段窗口里读到的进度不属于这一集，先不把它记为「播放器里当前的一集」，
+          // 等新源的元数据载入后再记账，避免把别的集的进度写到这一集名下
+          this.markPlayingLoaded(newVideoId);
           this.instance.poster = urls.posterUrl;
           
           if (urls.thumbnails) {

@@ -2,7 +2,12 @@
 import { username } from "@/utils/user";
 import { getHistory, saveHistory } from "@/api/yzrServer";
 
-// 读取某个视频的历史记录（用于续播），无记录返回 null
+// 读取某个视频的历史记录（用于续播）：
+//  - 有记录：返回记录对象
+//  - 确认无记录：返回 null
+//  - 请求失败（后端异常/网络等）：返回 undefined，表示“不知道有没有进度”
+//    调用方不能拿 0 去覆盖已有进度，见 onVideoOpened
+//  - 未登录或缺少 videoId：返回 null（不写进度）
 export async function loadPlayRecord(videoId) {
   if (!username.value || !videoId) return null;
   try {
@@ -10,7 +15,7 @@ export async function loadPlayRecord(videoId) {
     const record = res && res.data;
     return record && Object.keys(record).length ? record : null;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
