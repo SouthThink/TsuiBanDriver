@@ -231,8 +231,9 @@ export default {
         userSettings.heatmap = false;
       }
       
+      // 弹幕数据不再由插件按函数拉取：改为取好后用 loadDanmuku 原子应用，
+      // 避免旧集的异步 load 晚到把当前集的弹幕清空/覆盖（见 loadDanmuku/resetForSwitch）
       return {
-        danmuku: () => this.fetchDanmuku(videoId),
         // 不显示弹幕发送框
         emitter: false,
         ...userSettings,
@@ -260,6 +261,8 @@ export default {
     // 有缓存先用缓存立即播放，同时后台再拉一次，拉到新弹幕才重新载入
     async fetchDanmuku(videoId) {
       const result = await this.requestDanmuku(videoId, false);
+      // 拉取期间已切到别的集：丢弃结果，不能把上一集的弹幕应用到当前集
+      if (videoId !== this.currentVideoId) return [];
       this.danmukuLoaded = { videoId, count: result.items.length };
       if (result.cached) {
         this.refreshDanmuku(videoId);
@@ -271,6 +274,8 @@ export default {
     // 避免每次打开视频都清空重放一遍弹幕层
     async refreshDanmuku(videoId) {
       const result = await this.requestDanmuku(videoId, true);
+      // 拉取期间已切到别的集：丢弃旧集结果
+      if (videoId !== this.currentVideoId) return;
       const loaded = this.danmukuLoaded;
       if (!result.items.length || !loaded || loaded.videoId !== videoId) return;
       if (result.items.length <= loaded.count) return;
@@ -281,6 +286,8 @@ export default {
     // 用合并后的弹幕整体替换播放器里的弹幕
     // （load 带参数是往队列追加，必须改弹幕源后用无参 load 触发清空重载）
     applyDanmuku(videoId, items) {
+      // 只允许应用到当前集，避免旧集的刷新结果覆盖新集
+      if (videoId !== this.currentVideoId) return;
       const plugin =
         this.instance &&
         this.instance.plugins &&
@@ -292,6 +299,51 @@ export default {
       Promise.resolve(plugin.load()).catch((error) => {
         console.error("[danmuku] 重新载入弹幕失败:", error);
       });
+    },
+
+    // 拉取并在播放器里原子应用某集的弹幕：先取好数据，确认仍是当前集后才清空重载，
+    // 避免旧集的异步请求晚到，把当前集的弹幕覆盖掉
+    async loadDanmuku(videoId) {
+      const plugin =
+        this.instance &&
+        this.instance.plugins &&
+        this.instance.plugins.artplayerPluginDanmuku;
+      if (!plugin || typeof plugin.load !== "function") return;
+      const items = await this.fetchDanmuku(videoId);
+      // 期间已切到别的集：丢弃，不再去动播放器里的弹幕
+      if (videoId !== this.currentVideoId) return;
+      plugin.option.danmuku = items;
+      try {
+        await plugin.load();
+      } catch (error) {
+        console.error("[danmuku] 载入弹幕失败:", error);
+      }
+    },
+
+    // 换集初始化：先把进度条归零、清空弹幕列表，再去请求新一集的数据，
+    // 避免换集请求期间仍显示上一集的进度与弹幕（数据串位）
+    resetForSwitch() {
+      if (!this.instance) return;
+      try {
+        this.instance.video.pause();
+      } catch (error) {
+        // 忽略
+      }
+      // 进度条归零：此时 currentVideoId 已是新集，上报守卫会阻止把 0 记成新集进度
+      try {
+        this.instance.currentTime = 0;
+      } catch (error) {
+        // 忽略
+      }
+      const plugin =
+        this.instance.plugins &&
+        this.instance.plugins.artplayerPluginDanmuku;
+      if (plugin && typeof plugin.load === "function") {
+        plugin.option.danmuku = [];
+        Promise.resolve(plugin.load()).catch(() => {});
+      }
+      // 失效已载入弹幕的标记，避免上一集的后台刷新结果被应用
+      this.danmukuLoaded = null;
     },
 
     // 请求 /yzr/comment；refresh 为 true 时要求后端重新拉取并与缓存合并
@@ -557,6 +609,8 @@ export default {
         });
         
         this.onVideoOpened();
+        // 插件构造时会用空列表自动 load 一次（清空），这里再取该集弹幕原子应用
+        this.loadDanmuku(this.currentVideoId);
         
         // 首个字幕为 ass 时用 jassub 渲染（内置会把 ass 转成 vtt）
         if (firstSubtitle && ASS_TYPES.includes(firstSubtitle.type)) {
@@ -591,6 +645,9 @@ export default {
       }
 
       this.currentVideoId = newVideoId;
+
+      // 先做一次换集初始化（进度归零、清空弹幕），再请求新一集的数据
+      this.resetForSwitch();
       
       this.getVideoUrls(newVideoId).then(urls => {
         // 期间可能又切了别的集，晚到的响应不能再覆盖播放器（否则会放错集）
@@ -621,12 +678,9 @@ export default {
             const danmukuPlugin = this.instance.plugins.artplayerPluginDanmuku;
             if (typeof danmukuPlugin.load === 'function') {
               // 换集后按浏览器里保存的设置重建配置，避免弹幕设置回到上一次的旧值
-              const nextConfig = this.getDanmukuConfig(newVideoId);
-              const { danmuku, ...settings } = nextConfig;
-              danmukuPlugin.config(settings);
-              // 换弹幕源后走无参 load：带参数是往队列追加，会把上一集的弹幕留在里面
-              danmukuPlugin.option.danmuku = danmuku;
-              danmukuPlugin.load();
+              danmukuPlugin.config(this.getDanmukuConfig(newVideoId));
+              // 取到这一集的弹幕后再原子应用（见 loadDanmuku）
+              this.loadDanmuku(newVideoId);
             }
           }
           
