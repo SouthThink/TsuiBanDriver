@@ -128,14 +128,6 @@
       </template>
     </el-dialog>
 
-    <!-- 重启后端：在「关于」中连续点击后端版本号 10 次后显示 -->
-    <div class="setting-item" v-if="restartUnlocked">
-      <el-text>{{translate("重启后端")}}</el-text>
-      <el-button type="warning" :loading="restarting" @click="handleRestart">
-        {{translate("重启")}}
-      </el-button>
-    </div>
-
     <!-- 内置下载器保存路径：浏览部署机目录 -->
     <FolderPicker
       v-model="savePathPickerVisible"
@@ -157,11 +149,9 @@ import {
   saveDownloaderConfig,
   testDownloaderConnection,
   getDownloaderStatus,
-  restartBackend,
 } from '@/api/yzrServer';
 import { loadDownloaderStatus } from '@/utils/downloaderStatus';
-import { restartUnlocked } from '@/utils/backendRestart';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 
 const savingDownloader = ref(false);
 const testingQB = ref(false);
@@ -361,35 +351,6 @@ const saveDdpConfig = async () => {
     // 错误已由 request 统一提示
   } finally {
     savingDdp.value = false;
-  }
-};
-
-// 重启后端：后端启动新进程并退出旧进程，用于让改动生效或恢复异常状态
-const restarting = ref(false);
-
-const handleRestart = async () => {
-  try {
-    await ElMessageBox.confirm(
-      translate('重启后连接会短暂中断，需要重新加载页面，确定要重启后端吗？'),
-      translate('重启后端'),
-      {
-        type: 'warning',
-        confirmButtonText: translate('确定'),
-        cancelButtonText: translate('取消'),
-      }
-    );
-  } catch {
-    return; // 用户取消
-  }
-
-  restarting.value = true;
-  try {
-    await restartBackend();
-    ElMessage.success(translate('后端正在重启，稍后请刷新页面'));
-  } catch {
-    // 错误已由 request 统一提示
-  } finally {
-    restarting.value = false;
   }
 };
 

@@ -48,10 +48,12 @@ import {
   Lock,
   Search,
   Share,
+  Tools,
   User,
 } from "@element-plus/icons-vue";
 import { translate } from "@/utils/translate";
 import { isAdmin } from "@/utils/userRole";
+import { restartUnlocked } from "@/utils/backendRestart";
 import userSetting from "./components/userSetting.vue";
 import darkSwitch from "./components/darkSwitch.vue";
 import language from "./components/language.vue";
@@ -65,6 +67,7 @@ import backendSetting from "./components/backendSetting.vue";
 import authSetting from "./components/authSetting.vue";
 import about from "./components/about.vue";
 import aiSetting from "./components/aiSetting.vue";
+import developerSetting from "./components/developerSetting.vue";
 
 // 设置页配置：新增一个分类只需在此追加一项，导航与内容会自动生成
 // label 为翻译键，components 为该分类下的设置组件（按顺序渲染）
@@ -135,6 +138,15 @@ const settingsSections = [
     adminOnly: true,
     components: [authSetting],
   },
+  // 开发者设置：默认隐藏，在「关于」中连续点击后端版本号 10 次后解锁
+  {
+    id: "developer",
+    label: "开发者设置",
+    icon: Tools,
+    adminOnly: true,
+    devOnly: true,
+    components: [developerSetting],
+  },
   {
     id: "about",
     label: "关于",
@@ -143,9 +155,14 @@ const settingsSections = [
   },
 ];
 
-// 普通用户只看到用户级设置，全局配置（搜索/AI/扫描/后端/密码）仅管理员可见
+// 普通用户只看到用户级设置，全局配置（搜索/AI/扫描/后端/密码）仅管理员可见；
+// 开发者设置还需解锁后才显示
 const visibleSettingsSections = computed(() =>
-  settingsSections.filter((section) => !section.adminOnly || isAdmin.value)
+  settingsSections.filter((section) => {
+    if (section.adminOnly && !isAdmin.value) return false;
+    if (section.devOnly && !restartUnlocked.value) return false;
+    return true;
+  })
 );
 
 const activeSection = ref(settingsSections[0].id);

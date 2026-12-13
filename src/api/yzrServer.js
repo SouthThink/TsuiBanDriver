@@ -581,6 +581,24 @@ export function restartBackend() {
   });
 }
 
+// 本地版本更新（仅管理员）：检查同目录下的新版 exe
+export function checkLocalUpdate(params) {
+  return request(BASE_URL, {
+    url: "/checkLocalUpdate",
+    method: "get",
+    params,
+  });
+}
+
+// 本地版本更新（仅管理员）：切换到指定新版 exe 并重启
+export function applyLocalUpdate(data) {
+  return request(BASE_URL, {
+    url: "/applyLocalUpdate",
+    method: "post",
+    data,
+  });
+}
+
 // ---------- 部署机文件系统浏览（管理员选择文件夹） ----------
 export function getFsRoots(params) {
   return request(BASE_URL, {

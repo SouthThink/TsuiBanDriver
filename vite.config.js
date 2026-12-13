@@ -11,7 +11,9 @@ import vueDevTools from "vite-plugin-vue-devtools";
 
 const pkg = createRequire(import.meta.url)("./package.json");
 
-// 版本号格式：1.[已并入主干的远程分支数].[提交次数]
+// 版本号格式：MAJOR.[已并入主干的远程分支数].[提交次数]
+// 第一段 MAJOR 手动维护，其余在构建时由 git 计算
+const MAJOR = 1;
 // 在构建时计算，并通过 define 文本化成固定字面量写入产物，运行时不依赖 git
 function resolveVersion() {
   const git = (cmd) =>
@@ -23,7 +25,7 @@ function resolveVersion() {
       .filter(
         (line) => line && !line.includes("->") && !/\/(main|master)$/.test(line),
       );
-    return `1.${mergedBranches.length}.${git("git rev-list --count HEAD")}`;
+    return `${MAJOR}.${mergedBranches.length}.${git("git rev-list --count HEAD")}`;
   } catch {
     // 非 git 环境（如直接下载源码包）退回到 package.json 中的版本
     return pkg.version;

@@ -406,6 +406,16 @@ export default {
   "重启后连接会短暂中断，需要重新加载页面，确定要重启后端吗？":
     "The connection will be briefly interrupted after restarting. You will need to reload the page. Restart the backend?",
   "后端正在重启，稍后请刷新页面": "The backend is restarting. Please refresh the page later.",
+  开发者设置: "Developer Settings",
+  后端当前版本: "Backend Version",
+  本地更新: "Local Update",
+  检查更新: "Check for Updates",
+  更新并重启: "Update and Restart",
+  已是最新版本: "Already up to date",
+  本地更新仅支持打包运行: "Local update is only available in the packaged build",
+  "将切换到新版本并重启后端，当前页面会短暂中断，确定继续吗？":
+    "Switch to the new version and restart the backend? The current page will be briefly interrupted.",
+  "正在切换到新版本，稍后请刷新页面": "Switching to the new version, please refresh the page later.",
   校验中: "Checking",
   移动中: "Moving",
   暂停添加: "Add paused",
