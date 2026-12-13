@@ -204,7 +204,7 @@ import {
   getAiProviders,
   saveAiChatConfig,
   fetchAiModels,
-} from "@/api/yzrServer.js";
+} from "@/api/api";
 import { translate } from "@/utils/translate";
 
 const props = defineProps({

@@ -127,7 +127,7 @@
 
 <script setup>
 import { onMounted, ref } from "vue";
-import { getScanConfig, saveScanConfig, scanLibrary } from "@/api/yzrServer";
+import { getScanConfig, saveScanConfig, scanLibrary } from "@/api/api";
 import { translate } from "@/utils/translate";
 
 const scanPaths = ref([]);

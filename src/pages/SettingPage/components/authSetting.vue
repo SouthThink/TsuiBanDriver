@@ -21,7 +21,7 @@
 import { ref, onMounted } from "vue";
 import { ElMessage } from "element-plus";
 import { translate } from "@/utils/translate";
-import { getAuthConfig, saveAuthConfig } from "@/api/yzrServer";
+import { getAuthConfig, saveAuthConfig } from "@/api/api";
 import { setAuthToken } from "@/utils/auth";
 
 const authEnabled = ref(false);

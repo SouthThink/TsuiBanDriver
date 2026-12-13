@@ -77,7 +77,7 @@ import {
   getProxyConfig,
   saveProxyConfig as saveProxyConfigApi,
   testProxy,
-} from "@/api/yzrServer.js";
+} from "@/api/api";
 import { translate } from "@/utils/translate";
 
 const enabled = ref(false);

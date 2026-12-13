@@ -319,7 +319,7 @@
 </template>
 
 <script setup>
-import { getTorrentList, deleteTorrents, setLocation, torrentsAction } from "@/api/yzrServer";
+import { getTorrentList, deleteTorrents, setLocation, torrentsAction } from "@/api/api";
 import { ref, reactive, onMounted, onUnmounted, nextTick, computed } from "vue";
 import {
   Delete,

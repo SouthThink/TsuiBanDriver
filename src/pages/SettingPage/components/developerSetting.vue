@@ -48,7 +48,7 @@ import { onMounted, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { translate } from "@/utils/translate";
 import { username } from "@/utils/user";
-import { checkLocalUpdate, applyLocalUpdate, restartBackend } from "@/api/yzrServer";
+import { checkLocalUpdate, applyLocalUpdate, restartBackend } from "@/api/api";
 
 const version = ref("");
 const frozen = ref(true);

@@ -1,6 +1,6 @@
 // 播放历史：打开播放页记为已观看，并保存 / 恢复播放进度（按用户 + 视频 ID）
 import { username } from "@/utils/user";
-import { getHistory, saveHistory } from "@/api/yzrServer";
+import { getHistory, saveHistory } from "@/api/api";
 
 // 读取某个视频的历史记录（用于续播）：
 //  - 有记录：返回记录对象
@@ -46,5 +46,5 @@ export function savePlayRecordBeacon({ videoId, position, duration }) {
     ],
     { type: "application/json" }
   );
-  return navigator.sendBeacon("/yzr/saveHistory", body);
+  return navigator.sendBeacon("/api/saveHistory", body);
 }

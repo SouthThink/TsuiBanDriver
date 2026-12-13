@@ -11,7 +11,7 @@ import {
   getAiConversations,
   startAiChat,
   stopAiChat,
-} from "@/api/yzrServer.js";
+} from "@/api/api";
 import { translate } from "@/utils/translate";
 import { username } from "@/utils/user";
 

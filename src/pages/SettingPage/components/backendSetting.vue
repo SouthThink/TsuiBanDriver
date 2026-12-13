@@ -149,7 +149,7 @@ import {
   saveDownloaderConfig,
   testDownloaderConnection,
   getDownloaderStatus,
-} from '@/api/yzrServer';
+} from '@/api/api';
 import { loadDownloaderStatus } from '@/utils/downloaderStatus';
 import { ElMessage } from 'element-plus';
 

@@ -59,7 +59,7 @@ import { ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { Picture, StarFilled } from "@element-plus/icons-vue";
 import BangumiCollapse from "@/components/BangumiCollapse/index.vue";
-import { bangumiDetail } from "@/api/yzrServer";
+import { bangumiDetail } from "@/api/api";
 import { translate } from "@/utils/translate";
 import { username } from "@/utils/user";
 

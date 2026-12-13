@@ -64,7 +64,7 @@
   </div>
 </template>
 <script>
-import { bangumiList } from "@/api/yzrServer";
+import { bangumiList } from "@/api/api";
 import { username } from "@/utils/user";
 import { translate } from "@/utils/translate";
 import RematchDialog from "@/components/RematchDialog/index.vue";

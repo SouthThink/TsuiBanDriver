@@ -119,7 +119,7 @@ import {
   getFsList,
   createFsFolder,
   getDownloaderConfig,
-} from "@/api/yzrServer";
+} from "@/api/api";
 import { translate } from "@/utils/translate";
 import { username } from "@/utils/user";
 

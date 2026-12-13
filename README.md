@@ -73,7 +73,7 @@ TsuiBanDriver 是一个基于 Vue 3 和 Element Plus 的前端项目，主要用
          //dandanPlay开放的api接口
 		}
 		
-        location ^~ /yzr {
+        location ^~ /api {
 			proxy_pass http://127.0.0.1:5000/;
          //server-for-TsuiBanDriver开放的api接口
 		}

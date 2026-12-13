@@ -37,7 +37,7 @@
 import { ref, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { authLogin, getAuthStatus } from "@/api/yzrServer";
+import { authLogin, getAuthStatus } from "@/api/api";
 import { setAuthToken } from "@/utils/auth";
 import { translate } from "@/utils/translate";
 

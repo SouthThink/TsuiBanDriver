@@ -90,7 +90,7 @@ import { Search } from "@element-plus/icons-vue";
 import BangumiCardRow from "@/components/BangumiCardRow/index.vue";
 import "@/components/BangumiCardRow/index.css";
 import { translate } from "@/utils/translate";
-import { searchBangumi, markAnimeRead } from "@/api/yzrServer";
+import { searchBangumi, markAnimeRead } from "@/api/api";
 import { username } from "@/utils/user";
 
 const router = useRouter();

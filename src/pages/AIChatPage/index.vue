@@ -258,7 +258,7 @@ import SearchResult from '@/components/SearchResult/index.vue'
 import SubscribeTable from '@/components/SubscribeTable/index.vue'
 import {
   deleteAiConversation,
-} from '@/api/yzrServer.js'
+} from '@/api/api';
 import {
   conversations,
   currentConvId,

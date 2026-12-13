@@ -1,7 +1,7 @@
 // 下载器可用状态：未绑定外部 qBittorrent 时默认使用内置下载器
 // 仅在后端不可用时视为不可用，用于隐藏「订阅」「下载」页面及搜索页入口
 import { ref } from "vue";
-import { getDownloaderStatus } from "@/api/yzrServer";
+import { getDownloaderStatus } from "@/api/api";
 
 export const downloaderEnabled = ref(false);
 

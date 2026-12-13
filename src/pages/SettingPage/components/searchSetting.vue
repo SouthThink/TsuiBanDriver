@@ -204,7 +204,7 @@ import {
   matchRule,
   getSearchConfig,
   saveSearchConfigApi,
-} from "@/api/yzrServer.js";
+} from "@/api/api";
 import { translate } from '@/utils/translate'
 const rule = ref("");
 const dialogVisible = ref(false);

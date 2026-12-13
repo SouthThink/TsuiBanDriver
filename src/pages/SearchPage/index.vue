@@ -101,7 +101,7 @@ import {
   searchAllInfo,
   addRssLink,
   getSubgroupInfo,
-} from "@/api/yzrServer.js";
+} from "@/api/api";
 import { Search } from "@element-plus/icons-vue";
 import { ElNotification } from "element-plus";
 import { translate } from "@/utils/translate";

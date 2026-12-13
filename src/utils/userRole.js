@@ -1,7 +1,7 @@
 // 用户角色：第一个创建的用户为管理员
 // 下载、订阅、AI 以及设置页的全局配置项仅管理员可用
 import { computed, ref } from "vue";
-import { getCurrentUser } from "@/api/yzrServer";
+import { getCurrentUser } from "@/api/api";
 import { username } from "@/utils/user";
 import { downloaderEnabled } from "@/utils/downloaderStatus";
 

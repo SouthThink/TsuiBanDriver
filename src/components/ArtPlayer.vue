@@ -9,7 +9,7 @@ import artplayerPluginDanmuku from "artplayer-plugin-danmuku";
 import tw from "artplayer/i18n/zh-tw";
 import { translate } from '@/utils/translate';
 import artplayerPluginJassub from '@/utils/artplayerPluginJassub';
-import { getFontList } from '@/api/yzrServer';
+import { getFontList } from '@/api/api';
 import { loadPlayRecord, savePlayRecord, savePlayRecordBeacon } from '@/utils/playHistory';
 
 // 空字幕：切换到无字幕视频时用于清空已加载的字幕轨道
@@ -346,14 +346,14 @@ export default {
       this.danmukuLoaded = null;
     },
 
-    // 请求 /yzr/comment；refresh 为 true 时要求后端重新拉取并与缓存合并
+    // 请求 /api/comment；refresh 为 true 时要求后端重新拉取并与缓存合并
     async requestDanmuku(videoId, refresh) {
       try {
         const query = new URLSearchParams({ videoId });
         if (refresh) {
           query.set("refresh", "1");
         }
-        const res = await fetch(`/yzr/comment?${query.toString()}`);
+        const res = await fetch(`/api/comment?${query.toString()}`);
         if (!res.ok) {
           return { items: [], cached: false };
         }
@@ -1022,8 +1022,8 @@ export default {
       try {
         // 视频流地址由前端直接拼接：后端 /videoStream 按 videoId 直读本地文件，
         // 浏览器会自动补上当前 host，因此局域网与外网访问都能正常播放
-        const streamUrl = `/yzr/videoStream?${videoQuery}`;
-        const posterUrl = `/yzr/poster?${videoQuery}`;
+        const streamUrl = `/api/videoStream?${videoQuery}`;
+        const posterUrl = `/api/poster?${videoQuery}`;
         const thumbnails = await this.getThumbnails(videoQuery);
         const subtitles = await this.getSubtitleList(videoId);
         const fonts = await this.loadExternalFonts(videoId);
@@ -1045,7 +1045,7 @@ export default {
     // 获取进度条预览缩略图的布局信息（精灵图 + 网格参数）
     async getThumbnails(videoQuery) {
       try {
-        const res = await fetch(`/yzr/thumbnails?${videoQuery}`);
+        const res = await fetch(`/api/thumbnails?${videoQuery}`);
         if (!res.ok) {
           console.error('[getThumbnails] 获取缩略图信息失败:', res.status);
           return null;
@@ -1065,7 +1065,7 @@ export default {
     // 获取本地字幕列表（外挂 + 内封）
     async getSubtitleList(videoId) {
       try {
-        const res = await fetch(`/yzr/getSubtitleList?${new URLSearchParams({ videoId })}`);
+        const res = await fetch(`/api/getSubtitleList?${new URLSearchParams({ videoId })}`);
         if (!res.ok) {
           return [];
         }
@@ -1297,7 +1297,7 @@ export default {
         .catch(() => {});
     },
     
-    // ass/ssa 走 jassub：拉取后端 /yzr/getSubtitle 返回的原始 ass 文本，
+    // ass/ssa 走 jassub：拉取后端 /api/getSubtitle 返回的原始 ass 文本，
     // 交给 libass 渲染，避免内置 assToVtt 造成的样式丢失
     async applyAssSubtitle(item, notify = false) {
       try {

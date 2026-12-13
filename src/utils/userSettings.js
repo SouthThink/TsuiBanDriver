@@ -1,7 +1,7 @@
 // 个性化设置按用户名同步到后端
 // 进入网页时拉取该用户的设置写回浏览器；浏览器里这些键变更后节流上报
 import { username } from "@/utils/user";
-import { getUserData, saveUserSettings } from "@/api/yzrServer";
+import { getUserData, saveUserSettings } from "@/api/api";
 
 // 需要同步的设置键，值保持浏览器里的原始字符串
 // 语言 / 弹幕设置 / 时间表设置；下载页展示方式（downPageType）按需求留在浏览器

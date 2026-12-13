@@ -21,7 +21,7 @@ const DEFAULT_FONT_URL = "/fonts/harmonyos-sans-sc-regular.woff2";
  *
  * 对齐 artplayer.org 的 artplayer-plugin-jassub 示例，但适配项目已安装的 jassub v2：
  * v2 移除了 _canvasParent，canvas 直接插在 video 之后，故层级改在 canvas 上设置。
- * 由调用方通过 subContent 传入后端 /yzr/getSubtitle 返回的原始 ass 文本，
+ * 由调用方通过 subContent 传入后端 /api/getSubtitle 返回的原始 ass 文本，
  * 避免 Artplayer 内置字幕把 ass 转成 vtt 而丢失样式、定位与特效。
  *
  * 字体加载顺序：字幕组随片提供的外挂字体（option.fonts）优先，其后追加内置中文字体，

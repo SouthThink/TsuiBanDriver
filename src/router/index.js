@@ -8,7 +8,7 @@ import DownloadPage from '@/pages/DownloadPage/index.vue'
 import AIChatPage from '@/pages/AIChatPage/index.vue'
 import SettingPage from '@/pages/SettingPage/index.vue'
 import AnimeDetailPage from '@/pages/AnimeDetailPage/index.vue'
-import { getAuthStatus } from '@/api/yzrServer'
+import { getAuthStatus } from '@/api/api';
 import { loadDownloaderStatus, downloaderEnabled } from '@/utils/downloaderStatus'
 import { loadUserRole, isAdmin } from '@/utils/userRole'
 

@@ -85,7 +85,7 @@ import { Download } from '@element-plus/icons-vue'
 import BangumiCardRow from '@/components/BangumiCardRow/index.vue'
 import FolderPicker from '@/components/FolderPicker/index.vue'
 import { translate } from '@/utils/translate'
-import { addFeed, addTorrents } from '@/api/yzrServer.js'
+import { addFeed, addTorrents } from '@/api/api';
 import { ElNotification } from 'element-plus'
 import { canUseDownloader } from '@/utils/userRole'
 

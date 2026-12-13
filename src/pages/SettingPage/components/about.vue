@@ -12,7 +12,7 @@
 import { ref } from "vue";
 import { getVersion } from "@/utils/version.js";
 import { countVersionClick } from "@/utils/backendRestart.js";
-import { allVersion } from "@/api/yzrServer";
+import { allVersion } from "@/api/api";
 import { translate } from "@/utils/translate";
 const originList = ref([
   { name: "前端版本", value: getVersion() },

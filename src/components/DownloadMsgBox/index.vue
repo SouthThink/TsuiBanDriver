@@ -283,7 +283,7 @@ import {
   matchingArticles,
   removeRule,
   getDownloaderConfig,
-} from "@/api/yzrServer";
+} from "@/api/api";
 import { translate } from "@/utils/translate";
 import { ElMessageBox } from "element-plus";
 import FolderPicker from "@/components/FolderPicker/index.vue";

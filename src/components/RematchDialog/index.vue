@@ -99,7 +99,7 @@
 import { computed, ref, watch } from "vue";
 import { ArrowLeft, Picture } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
-import { animeEpisodes, localBangumi, rematchFile, searchAnime } from "@/api/yzrServer";
+import { animeEpisodes, localBangumi, rematchFile, searchAnime } from "@/api/api";
 import { translate } from "@/utils/translate";
 
 const props = defineProps({

@@ -64,7 +64,7 @@
 import { ref, computed, watch, nextTick, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { translate, getCurrentLang } from "@/utils/translate";
-import { bangumiProxy } from "@/api/yzrServer";
+import { bangumiProxy } from "@/api/api";
 import { isAdmin } from "@/utils/userRole";
 import BangumiCardRow from "@/components/BangumiCardRow/index.vue";
 import "@/components/BangumiCardRow/index.css";

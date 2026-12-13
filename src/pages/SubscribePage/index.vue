@@ -84,7 +84,7 @@ import {
   markAsRead,
   addFeed,
   addTorrents,
-} from "@/api/yzrServer";
+} from "@/api/api";
 import DownloadMsgBox from "@/components/DownloadMsgBox/index.vue";
 import FolderPicker from "@/components/FolderPicker/index.vue";
 import { translate } from "@/utils/translate";
